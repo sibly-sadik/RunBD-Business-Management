@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AlertCircle, ArrowRight, Eye, EyeOff, Lock, Moon, Sun } from 'lucide-react';
-import { validateGatekeeperCredentials } from '../utils/gatekeeperLogic';
+import { GATEKEEPER_USERNAME, validateGatekeeperCredentials } from '../utils/gatekeeperLogic';
 import { AppFooter } from './AppFooter';
 import { RunBDLogo } from './RunBDLogo';
 
@@ -8,6 +8,7 @@ interface GatekeeperScreenProps {
   theme: 'dark' | 'light';
   onToggleTheme: () => void;
   onUnlock: () => void;
+  isSplashVisible?: boolean;
 }
 
 const RUNBD_EMBLEM_SRC = '/assets/aistudio/WhatsApp_Image_2026-10-29_at_11.52.03_ee88581e.jpeg';
@@ -16,12 +17,20 @@ export function GatekeeperScreen({
   theme,
   onToggleTheme,
   onUnlock,
+  isSplashVisible = false,
 }: GatekeeperScreenProps) {
-  const [loginInput, setLoginInput] = useState('');
+  const [loginInput, setLoginInput] = useState(GATEKEEPER_USERNAME);
   const [passwordInput, setPasswordInput] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [emblemFailed, setEmblemFailed] = useState(false);
+  const passwordInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!isSplashVisible) {
+      passwordInputRef.current?.focus({ preventScroll: true });
+    }
+  }, [isSplashVisible]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -81,7 +90,7 @@ export function GatekeeperScreen({
 
                 <div className="mt-3.5 text-center">
                   <h1 className="text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-white">
-                    Gatekeeper Access
+                    RunBD Global Limited
                   </h1>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                     Verify access to open RunBD workspace login
@@ -100,7 +109,6 @@ export function GatekeeperScreen({
                       id="gatekeeper-login"
                       type="text"
                       autoComplete="username"
-                      autoFocus
                       value={loginInput}
                       onChange={(e) => {
                         setLoginInput(e.target.value);
@@ -120,9 +128,11 @@ export function GatekeeperScreen({
                     </label>
                     <div className="relative">
                       <input
+                        ref={passwordInputRef}
                         id="gatekeeper-password"
                         type={showPassword ? 'text' : 'password'}
                         autoComplete="current-password"
+                        autoFocus
                         value={passwordInput}
                         onChange={(e) => {
                           setPasswordInput(e.target.value);

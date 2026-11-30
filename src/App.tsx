@@ -3422,6 +3422,7 @@ export default function App() {
           theme={theme}
           onToggleTheme={handleToggleTheme}
           onUnlock={handleGatekeeperUnlock}
+          isSplashVisible={showSplash}
         />
         <ToastContainer toasts={toasts} onDismiss={dismissToast} />
       </>

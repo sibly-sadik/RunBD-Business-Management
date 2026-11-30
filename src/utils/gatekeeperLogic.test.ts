@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   clearGatekeeperVerified,
   GATEKEEPER_SESSION_KEY,
+  GATEKEEPER_USERNAME,
   isGatekeeperVerified,
   markGatekeeperVerified,
   validateGatekeeperCredentials,
@@ -22,6 +23,7 @@ function createMemoryStorage() {
 }
 
 test('validateGatekeeperCredentials accepts trimmed/case-insensitive admin@runbd with runbd123 and rejects invalid input', () => {
+  assert.equal(GATEKEEPER_USERNAME, 'admin@runbd');
   assert.deepEqual(validateGatekeeperCredentials('admin@runbd', 'runbd123'), { ok: true });
   assert.deepEqual(validateGatekeeperCredentials('  Admin@RunBD  ', 'runbd123'), { ok: true });
 
