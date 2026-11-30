@@ -8,6 +8,8 @@ import { AdminTeamManagementView } from './components/AdminTeamManagementView';
 import { AgentTodayCallsView } from './components/AgentTodayCallsView';
 import { AgentWorkspaceView } from './components/AgentWorkspaceView';
 import { DataCollectionView } from './components/DataCollectionView';
+import { DoneFlyOverlay } from './components/DoneFlyOverlay';
+import { GatekeeperScreen } from './components/GatekeeperScreen';
 import { KawsarPostsView } from './components/KawsarPostsView';
 import { Layout, NavTab } from './components/Layout';
 import { LoginScreen } from './components/LoginScreen';
@@ -141,6 +143,15 @@ import {
   SUPERSEDED_SYNC_ERROR_NAME,
 } from './utils/storage';
 import {
+  DoneFlyItem,
+  enqueueDoneFlyItem,
+} from './utils/doneFlyLogic';
+import {
+  clearGatekeeperVerified,
+  isGatekeeperVerified,
+  markGatekeeperVerified,
+} from './utils/gatekeeperLogic';
+import {
   markStartupSplashSeen,
   RoleWelcomeContext,
   shouldShowStartupSplash,
@@ -162,6 +173,9 @@ function makeId(prefix: string): string {
 
 export default function App() {
   const [theme, setTheme] = useState<'dark' | 'light'>(() => storage.getTheme());
+  const [gatekeeperVerified, setGatekeeperVerified] = useState<boolean>(() =>
+    isGatekeeperVerified(typeof window !== 'undefined' ? window.sessionStorage : null)
+  );
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [showSplash, setShowSplash] = useState<boolean>(() =>
     shouldShowStartupSplash(
@@ -172,6 +186,8 @@ export default function App() {
   const [welcomeBanner, setWelcomeBanner] = useState<{ user: User; key: number } | null>(
     null
   );
+  const [doneFlyQueue, setDoneFlyQueue] = useState<DoneFlyItem[]>([]);
+  const [todayCallsPulseKey, setTodayCallsPulseKey] = useState(0);
 
   const [activeTab, setActiveTab] = useState<NavTab>('admin-overview');
 
@@ -327,8 +343,9 @@ export default function App() {
     void refreshTeamMembers();
   }, [refreshTeamMembers]);
 
-  // Restore verified session on reload (supports both Express API and static Shared App URL)
+  // Restore verified session on reload (only once Gatekeeper is unlocked for this browser session)
   useEffect(() => {
+    if (!gatekeeperVerified) return;
     const savedUserId = storage.getSessionUserId();
     if (!savedUserId) return;
     let active = true;
@@ -344,7 +361,7 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [gatekeeperVerified]);
 
   const applySupabaseBootstrapResult = useCallback(
     (
@@ -1132,6 +1149,48 @@ export default function App() {
     setWelcomeBanner(null);
   }, []);
 
+  const handleTriggerDoneAnimation = useCallback((lead: Lead) => {
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReduced) {
+      return;
+    }
+    const item: DoneFlyItem = {
+      key: `${lead.id}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      leadId: lead.id,
+      customerName: lead.customerName,
+      phone: lead.phone,
+    };
+    setDoneFlyQueue((prev) => enqueueDoneFlyItem(prev, item));
+  }, []);
+
+  const handleDoneFlyLand = useCallback(() => {
+    setTodayCallsPulseKey((prev) => prev + 1);
+  }, []);
+
+  const handleDoneFlyComplete = useCallback((key: string) => {
+    setDoneFlyQueue((prev) => prev.filter((item) => item.key !== key));
+  }, []);
+
+  const handleGatekeeperUnlock = useCallback(() => {
+    markGatekeeperVerified(typeof window !== 'undefined' ? window.sessionStorage : null);
+    setGatekeeperVerified(true);
+    setCurrentUser(null);
+    storage.saveSessionUserId(null);
+  }, []);
+
+  const handleLockGatekeeper = useCallback(() => {
+    clearGatekeeperVerified(typeof window !== 'undefined' ? window.sessionStorage : null);
+    setGatekeeperVerified(false);
+    setCurrentUser(null);
+    setWelcomeBanner(null);
+    setDoneFlyQueue([]);
+    storage.saveSessionUserId(null);
+    addToast('info', 'Gatekeeper locked', 'Enter Gatekeeper credentials to continue.');
+  }, [addToast]);
+
   // Auth handlers
   const handleLogin = (user: User) => {
     setCurrentUser(user);
@@ -1151,6 +1210,7 @@ export default function App() {
     void logoutFromServer().then(() => refreshTeamMembers());
     setCurrentUser(null);
     setWelcomeBanner(null);
+    setDoneFlyQueue([]);
     storage.saveSessionUserId(null);
     addToast('info', 'Signed out', 'Your session has been closed.');
   };
@@ -3237,6 +3297,20 @@ export default function App() {
     return {};
   }, [currentUser, leads, contentPosts]);
 
+  if (!gatekeeperVerified) {
+    return (
+      <>
+        {showSplash && <StartupSplash onComplete={handleSplashComplete} />}
+        <GatekeeperScreen
+          theme={theme}
+          onToggleTheme={handleToggleTheme}
+          onUnlock={handleGatekeeperUnlock}
+        />
+        <ToastContainer toasts={toasts} onDismiss={dismissToast} />
+      </>
+    );
+  }
+
   if (!currentUser) {
     return (
       <>
@@ -3246,6 +3320,7 @@ export default function App() {
           onLogin={handleLogin}
           theme={theme}
           onToggleTheme={handleToggleTheme}
+          onLockGatekeeper={handleLockGatekeeper}
         />
         <ToastContainer toasts={toasts} onDismiss={dismissToast} />
       </>
@@ -3264,6 +3339,14 @@ export default function App() {
           onDismiss={handleDismissWelcome}
         />
       )}
+      {!showSplash && (
+        <DoneFlyOverlay
+          item={doneFlyQueue[0] ?? null}
+          queuedCount={Math.max(0, doneFlyQueue.length - 1)}
+          onLand={handleDoneFlyLand}
+          onComplete={handleDoneFlyComplete}
+        />
+      )}
       <Layout
         user={currentUser}
         activeTab={activeTab}
@@ -3275,6 +3358,7 @@ export default function App() {
         quickStatLabel={quickStat.label}
         quickStatValue={quickStat.value}
         todayCallsCount={agentTodayCallsCount}
+        todayCallsPulseKey={todayCallsPulseKey}
         dueRenewals={dueRenewals}
         onMarkPaidCustomerRenewed={
           currentUser.role === 'admin' ? handleMarkPaidCustomerRenewed : undefined
@@ -3407,6 +3491,8 @@ export default function App() {
             dueRenewals={dueRenewals}
             onOpenPaidCustomers={() => setActiveTab('paid-customers')}
             onOpenTodayCalls={() => setActiveTab('agent-today-calls')}
+            todayCallsPulseKey={todayCallsPulseKey}
+            onTriggerDoneAnimation={handleTriggerDoneAnimation}
             onUpdateCallScript={handleUpdateCallScript}
             onPhoneCopied={(cleanPhone) =>
               addToast('success', 'Phone number copied', cleanPhone)

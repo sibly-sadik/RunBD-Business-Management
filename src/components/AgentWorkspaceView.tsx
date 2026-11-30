@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   CalendarClock,
   Check,
@@ -34,6 +34,7 @@ import {
   openWhatsAppChat,
   parseDateToYmd,
 } from '../utils/leadLogic';
+import { DONE_LAND_PULSE_MS } from '../utils/doneFlyLogic';
 import { CopyPhoneButton } from './CopyPhoneButton';
 import { RenewalAlertBanner } from './RenewalAlertBanner';
 import { StatusBadge } from './StatusBadge';
@@ -48,6 +49,8 @@ interface AgentWorkspaceViewProps {
   onMarkPaidCustomerRenewed?: (customerId: string) => void;
   onOpenPaidCustomers: () => void;
   onOpenTodayCalls?: () => void;
+  todayCallsPulseKey?: number;
+  onTriggerDoneAnimation?: (lead: Lead) => void;
   onUpdateCallScript: (script: string) => void;
   onPhoneCopied?: (cleanPhone: string) => void;
   onLogCall: (input: {
@@ -68,6 +71,8 @@ export function AgentWorkspaceView({
   onMarkPaidCustomerRenewed: _onMarkPaidCustomerRenewed,
   onOpenPaidCustomers,
   onOpenTodayCalls,
+  todayCallsPulseKey = 0,
+  onTriggerDoneAnimation,
   onUpdateCallScript,
   onPhoneCopied,
   onLogCall,
@@ -76,6 +81,16 @@ export function AgentWorkspaceView({
   const [statusFilter, setStatusFilter] = useState<CallStatus | 'ALL'>('ALL');
   const [scriptOpen, setScriptOpen] = useState(false);
   const [scriptDraft, setScriptDraft] = useState(callScript);
+  const [isHeaderTodayPulsing, setIsHeaderTodayPulsing] = useState(false);
+
+  useEffect(() => {
+    if (!todayCallsPulseKey) return;
+    setIsHeaderTodayPulsing(true);
+    const timer = window.setTimeout(() => {
+      setIsHeaderTodayPulsing(false);
+    }, DONE_LAND_PULSE_MS);
+    return () => window.clearTimeout(timer);
+  }, [todayCallsPulseKey]);
 
   // Call Logging Modal state
   const [activeLead, setActiveLead] = useState<Lead | null>(null);
@@ -159,6 +174,7 @@ export function AgentWorkspaceView({
       followUpAt: null,
       notes: lead.lastCallNotes || '',
     });
+    onTriggerDoneAnimation?.(lead);
   };
 
   const openCallModal = (lead: Lead) => {
@@ -222,12 +238,24 @@ export function AgentWorkspaceView({
         {onOpenTodayCalls && (
           <button
             type="button"
+            data-testid="mobile-today-calls-btn"
+            data-pulsing={isHeaderTodayPulsing ? 'true' : 'false'}
             onClick={onOpenTodayCalls}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors self-start sm:self-auto cursor-pointer whitespace-nowrap"
+            className={`relative inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border text-xs font-semibold transition-colors self-start sm:self-auto cursor-pointer whitespace-nowrap ${
+              isHeaderTodayPulsing
+                ? 'runbd-tab-land-pulse border-emerald-500/60 bg-emerald-500/15 text-emerald-800 dark:text-emerald-200'
+                : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
+            }`}
           >
             <PhoneCall className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
             <span>Today calls</span>
-            <span className="font-mono text-[11px] font-bold tabular-nums px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+            <span
+              className={`font-mono text-[11px] font-bold tabular-nums px-1.5 py-0.5 rounded transition-colors ${
+                isHeaderTodayPulsing
+                  ? 'runbd-badge-land-pop bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950'
+                  : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+              }`}
+            >
               {myCallsToday}
             </span>
           </button>

@@ -164,6 +164,319 @@
   animation: runbdRingExpand 1200ms cubic-bezier(0.16, 1, 0.3, 1) 1;
 }
 
+@keyframes runbdDoneModalIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(0.92);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes runbdDoneCheckPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes runbdTabLandPulse {
+  0% {
+    transform: scale(1);
+  }
+  30% {
+    transform: scale(1.04);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes runbdBadgeLandPop {
+  0% {
+    transform: scale(1);
+  }
+  35% {
+    transform: scale(1.28);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes runbdTabGlowRing {
+  0% {
+    opacity: 0.85;
+    transform: scale(0.97);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.1);
+  }
+}
+
+.runbd-done-modal-in {
+  animation: runbdDoneModalIn 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.runbd-done-check-pop {
+  animation: runbdDoneCheckPop 360ms cubic-bezier(0.16, 1, 0.3, 1) 60ms both;
+}
+
+.runbd-tab-land-pulse {
+  animation: runbdTabLandPulse 700ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.runbd-badge-land-pop {
+  animation: runbdBadgeLandPop 680ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.runbd-tab-glow-ring {
+  animation: runbdTabGlowRing 720ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* RunBD Brand Logo Light Streak Sweep + Badge Sparkle/Pop (6s loop + hover burst) */
+@keyframes runbdLogoIconPopLoop {
+  0%, 7%, 30%, 100% {
+    transform: scale(1) rotate(0deg);
+  }
+  14% {
+    transform: scale(1.075) rotate(-2deg);
+  }
+  21% {
+    transform: scale(1.02) rotate(1deg);
+  }
+}
+
+@keyframes runbdLogoIconPopBurst {
+  0% {
+    transform: scale(1) rotate(0deg);
+  }
+  32% {
+    transform: scale(1.09) rotate(-2.5deg);
+  }
+  65% {
+    transform: scale(1.02) rotate(1deg);
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes runbdLogoHaloLoop {
+  0%, 7%, 30%, 100% {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  15% {
+    opacity: 0.78;
+    transform: scale(1.13);
+  }
+  26% {
+    opacity: 0;
+    transform: scale(1.24);
+  }
+}
+
+@keyframes runbdLogoHaloBurst {
+  0% {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  35% {
+    opacity: 0.85;
+    transform: scale(1.14);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.25);
+  }
+}
+
+@keyframes runbdLogoIconStreakLoop {
+  0%, 7% {
+    opacity: 0;
+    transform: translate3d(-140%, 0, 0) skewX(-18deg);
+  }
+  10% {
+    opacity: 0.95;
+  }
+  18% {
+    opacity: 0.9;
+    transform: translate3d(150%, 0, 0) skewX(-18deg);
+  }
+  22%, 100% {
+    opacity: 0;
+    transform: translate3d(150%, 0, 0) skewX(-18deg);
+  }
+}
+
+@keyframes runbdLogoIconStreakBurst {
+  0% {
+    opacity: 0;
+    transform: translate3d(-140%, 0, 0) skewX(-18deg);
+  }
+  20% {
+    opacity: 0.98;
+  }
+  60% {
+    opacity: 0.9;
+    transform: translate3d(150%, 0, 0) skewX(-18deg);
+  }
+  75%, 100% {
+    opacity: 0;
+    transform: translate3d(150%, 0, 0) skewX(-18deg);
+  }
+}
+
+@keyframes runbdLogoWordStreakLoop {
+  0%, 12% {
+    opacity: 0;
+    transform: translate3d(-120%, 0, 0) skewX(-18deg);
+  }
+  15% {
+    opacity: 0.95;
+  }
+  24% {
+    opacity: 0.85;
+    transform: translate3d(420%, 0, 0) skewX(-18deg);
+  }
+  27%, 100% {
+    opacity: 0;
+    transform: translate3d(420%, 0, 0) skewX(-18deg);
+  }
+}
+
+@keyframes runbdLogoWordStreakBurst {
+  0%, 12% {
+    opacity: 0;
+    transform: translate3d(-120%, 0, 0) skewX(-18deg);
+  }
+  28% {
+    opacity: 0.95;
+  }
+  78% {
+    opacity: 0.85;
+    transform: translate3d(420%, 0, 0) skewX(-18deg);
+  }
+  92%, 100% {
+    opacity: 0;
+    transform: translate3d(420%, 0, 0) skewX(-18deg);
+  }
+}
+
+@keyframes runbdLogoWordGlowLoop {
+  0%, 12%, 29%, 100% {
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.95;
+  }
+  24% {
+    opacity: 0.65;
+  }
+}
+
+@keyframes runbdLogoWordGlowBurst {
+  0%, 100% {
+    opacity: 0;
+  }
+  42% {
+    opacity: 0.98;
+  }
+  72% {
+    opacity: 0.55;
+  }
+}
+
+@keyframes runbdLogoSparkleLoop {
+  0%, 9%, 28%, 100% {
+    opacity: 0;
+    transform: scale(0.2) rotate(0deg);
+  }
+  16% {
+    opacity: 1;
+    transform: scale(1.05) rotate(35deg);
+  }
+  23% {
+    opacity: 0.7;
+    transform: scale(0.75) rotate(68deg);
+  }
+}
+
+@keyframes runbdLogoSparkleBurst {
+  0%, 100% {
+    opacity: 0;
+    transform: scale(0.2) rotate(0deg);
+  }
+  38% {
+    opacity: 1;
+    transform: scale(1.1) rotate(36deg);
+  }
+  75% {
+    opacity: 0.65;
+    transform: scale(0.75) rotate(72deg);
+  }
+}
+
+.runbd-logo-icon-loop {
+  animation: runbdLogoIconPopLoop 6000ms cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.runbd-logo-icon-burst {
+  animation: runbdLogoIconPopBurst 1100ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.runbd-logo-halo-loop {
+  animation: runbdLogoHaloLoop 6000ms cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.runbd-logo-halo-burst {
+  animation: runbdLogoHaloBurst 1100ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.runbd-logo-icon-streak-loop {
+  animation: runbdLogoIconStreakLoop 6000ms cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.runbd-logo-icon-streak-burst {
+  animation: runbdLogoIconStreakBurst 1100ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.runbd-logo-word-streak-loop {
+  animation: runbdLogoWordStreakLoop 6000ms cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.runbd-logo-word-streak-burst {
+  animation: runbdLogoWordStreakBurst 1100ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.runbd-logo-word-glow-loop {
+  animation: runbdLogoWordGlowLoop 6000ms ease-in-out infinite;
+}
+
+.runbd-logo-word-glow-burst {
+  animation: runbdLogoWordGlowBurst 1100ms ease-in-out both;
+}
+
+.runbd-logo-sparkle-loop {
+  animation: runbdLogoSparkleLoop 6000ms cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.runbd-logo-sparkle-burst {
+  animation: runbdLogoSparkleBurst 1100ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .runbd-splash-logo,
   .runbd-splash-text,
@@ -172,10 +485,35 @@
   .runbd-welcome-enter,
   .runbd-welcome-exit,
   .runbd-icon-pop,
-  .runbd-ring-expand {
+  .runbd-ring-expand,
+  .runbd-done-modal-in,
+  .runbd-done-check-pop,
+  .runbd-tab-land-pulse,
+  .runbd-badge-land-pop,
+  .runbd-tab-glow-ring {
     animation-duration: 0.01ms !important;
     animation-delay: 0ms !important;
     animation-iteration-count: 1 !important;
+  }
+
+  .runbd-logo-icon-loop,
+  .runbd-logo-icon-burst {
+    animation: none !important;
+    transform: none !important;
+  }
+
+  .runbd-logo-halo-loop,
+  .runbd-logo-halo-burst,
+  .runbd-logo-icon-streak-loop,
+  .runbd-logo-icon-streak-burst,
+  .runbd-logo-word-streak-loop,
+  .runbd-logo-word-streak-burst,
+  .runbd-logo-word-glow-loop,
+  .runbd-logo-word-glow-burst,
+  .runbd-logo-sparkle-loop,
+  .runbd-logo-sparkle-burst {
+    animation: none !important;
+    opacity: 0 !important;
   }
 }
 

@@ -23,8 +23,10 @@ import {
   X,
 } from 'lucide-react';
 import { SyncStatus, User } from '../types';
+import { DONE_LAND_PULSE_MS } from '../utils/doneFlyLogic';
 import { DueRenewalItem, formatBdPhoneDisplay } from '../utils/leadLogic';
 import { AppFooter } from './AppFooter';
+import { RunBDLogo } from './RunBDLogo';
 
 export type NavTab =
   | 'admin-overview'
@@ -50,6 +52,7 @@ interface LayoutProps {
   quickStatLabel: string;
   quickStatValue: string;
   todayCallsCount?: number;
+  todayCallsPulseKey?: number;
   dueRenewals?: DueRenewalItem[];
   onMarkPaidCustomerRenewed?: (customerId: string) => void;
   children: React.ReactNode;
@@ -74,13 +77,24 @@ export function Layout({
   quickStatLabel,
   quickStatValue,
   todayCallsCount = 0,
+  todayCallsPulseKey = 0,
   dueRenewals = [],
   onMarkPaidCustomerRenewed,
   children,
 }: LayoutProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [bellOpen, setBellOpen] = useState(false);
+  const [isTodayCallsPulsing, setIsTodayCallsPulsing] = useState(false);
   const bellRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!todayCallsPulseKey) return;
+    setIsTodayCallsPulsing(true);
+    const timer = window.setTimeout(() => {
+      setIsTodayCallsPulsing(false);
+    }, DONE_LAND_PULSE_MS);
+    return () => window.clearTimeout(timer);
+  }, [todayCallsPulseKey]);
 
   const showRenewalControls = user.role === 'admin' || user.role === 'agent';
 
@@ -191,16 +205,7 @@ export function Layout({
   const sidebarContent = (
     <div className="flex flex-col h-full">
       <div className="h-16 px-5 flex items-center justify-between border-b border-slate-200 dark:border-slate-800 shrink-0">
-        <div className="flex items-center gap-2.5">
-          <img
-            src="/assets/aistudio/WhatsApp_Image_2026-10-29_at_11.52.03_ee88581e.jpeg"
-            alt="RunBD Logo"
-            className="w-9 h-9 rounded-lg object-cover border border-slate-200 dark:border-slate-700/80 shadow-xs shrink-0"
-          />
-          <span className="text-base font-bold tracking-tight text-slate-900 dark:text-white whitespace-nowrap">
-            RunBD
-          </span>
-        </div>
+        <RunBDLogo variant="sidebar" testId="sidebar-brand-logo" />
         <button
           type="button"
           onClick={() => setMobileMenuOpen(false)}
@@ -215,26 +220,38 @@ export function Layout({
         {navItems.map((item) => {
           const Icon = item.icon;
           const isActive = activeTab === item.id;
+          const isPulsing = item.id === 'agent-today-calls' && isTodayCallsPulsing;
           return (
             <button
               key={item.id}
               type="button"
               data-testid={`nav-item-${item.id}`}
+              data-pulsing={item.id === 'agent-today-calls' ? (isPulsing ? 'true' : 'false') : undefined}
               onClick={() => handleNavClick(item.id)}
-              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors cursor-pointer ${
-                isActive
+              className={`relative w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors cursor-pointer ${
+                isPulsing
+                  ? 'runbd-tab-land-pulse bg-emerald-500/20 text-emerald-700 dark:text-emerald-200 ring-1 ring-emerald-500/50'
+                  : isActive
                   ? 'bg-emerald-600/12 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
                   : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/70 hover:text-slate-900 dark:hover:text-slate-100'
               }`}
             >
+              {isPulsing && (
+                <span
+                  aria-hidden="true"
+                  className="runbd-tab-glow-ring pointer-events-none absolute inset-0 rounded-lg border-2 border-emerald-500/60"
+                />
+              )}
               <Icon className="w-4 h-4 shrink-0" />
               <span className="truncate flex-1 text-left">{item.label}</span>
               {typeof item.badgeCount === 'number' &&
                 (item.badgeCount > 0 || item.showZeroBadge) && (
                   <span
                     data-testid={`nav-badge-${item.id}`}
-                    className={`ml-auto font-mono text-[11px] font-bold tabular-nums px-1.5 py-0.5 rounded ${
-                      item.id === 'agent-today-calls'
+                    className={`ml-auto font-mono text-[11px] font-bold tabular-nums px-1.5 py-0.5 rounded transition-colors ${
+                      isPulsing
+                        ? 'runbd-badge-land-pop bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950'
+                        : item.id === 'agent-today-calls'
                         ? item.badgeCount > 0
                           ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
                           : 'bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
@@ -300,11 +317,9 @@ export function Layout({
             >
               <Menu className="w-5 h-5" />
             </button>
-            <img
-              src="/assets/aistudio/WhatsApp_Image_2026-10-29_at_11.52.03_ee88581e.jpeg"
-              alt="RunBD Logo"
-              className="lg:hidden w-8 h-8 rounded-lg object-cover border border-slate-200 dark:border-slate-700/80 shadow-xs shrink-0"
-            />
+            <div className="lg:hidden shrink-0">
+              <RunBDLogo variant="mobile-header" testId="mobile-header-brand-logo" />
+            </div>
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 sm:gap-2 text-sm font-semibold text-slate-900 dark:text-white min-w-0">
                 <span className="truncate">{user.name}</span>
