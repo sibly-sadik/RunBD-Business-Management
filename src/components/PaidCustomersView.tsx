@@ -27,6 +27,7 @@ import {
   buildTelUrl,
   computeDaysRemaining,
   computeEffectiveRenewalStatus,
+  doesRecordMatchAgent,
   extractPhoneCoreKey,
   formatBdPhoneDisplay,
   generatePaidCustomersCsv,
@@ -182,17 +183,21 @@ export function PaidCustomersView({
     );
   }, [isAddModalOpen, addPhone, paidCustomers]);
 
+  const knownAgentIds = useMemo(() => new Set(agents.map((a) => a.id)), [agents]);
+
   // Scope Paid Customers to the logged-in Agent, or show all for Admin
   const scopedCustomers = useMemo(() => {
     const base = isAdmin
       ? paidCustomers
-      : paidCustomers.filter((c) => c.assignedAgentId === currentUser.id);
+      : paidCustomers.filter((c) =>
+          doesRecordMatchAgent(c.assignedAgentId, c.assignedAgentName, currentUser, knownAgentIds)
+        );
     return base.map((customer) => {
       const daysRemaining = computeDaysRemaining(customer.renewalDate);
       const effectiveStatus = computeEffectiveRenewalStatus(customer);
       return { customer, daysRemaining, effectiveStatus };
     });
-  }, [paidCustomers, isAdmin, currentUser.id]);
+  }, [paidCustomers, isAdmin, currentUser, knownAgentIds]);
 
   const stats = useMemo(() => {
     let activeCount = 0;
@@ -224,8 +229,18 @@ export function PaidCustomersView({
       .filter(({ customer, daysRemaining, effectiveStatus }) => {
         if (isAdmin && agentFilter !== 'ALL') {
           if (agentFilter === 'UNASSIGNED' && customer.assignedAgentId !== null) return false;
-          if (agentFilter !== 'UNASSIGNED' && customer.assignedAgentId !== agentFilter)
-            return false;
+          if (agentFilter !== 'UNASSIGNED') {
+            const targetAgent = agents.find((a) => a.id === agentFilter);
+            const matches = targetAgent
+              ? doesRecordMatchAgent(
+                  customer.assignedAgentId,
+                  customer.assignedAgentName,
+                  targetAgent,
+                  knownAgentIds
+                )
+              : customer.assignedAgentId === agentFilter;
+            if (!matches) return false;
+          }
         }
         if (statusFilter === 'DUE_SOON') {
           if (!(effectiveStatus !== 'Expired' && daysRemaining <= 2)) return false;

@@ -45,6 +45,8 @@ import {
   computeKawsarPostStats,
   createManualPaidCustomer,
   createPaidCustomerFromLead,
+  doesRecordMatchAgent,
+  doesRecordMatchCollector,
   extractPhoneCoreKey,
   filterAgentBootstrapLeads,
   filterAgentWorkspaceLeads,
@@ -71,6 +73,8 @@ import {
   normalizeVehicleType,
   PaidCustomerCreateInput,
   PaidCustomerEditInput,
+  parseDateToYmd,
+  reconcileConfirmedOrders,
   renewPaidCustomer,
   updateLeadDetails,
   updatePaidCustomerDetails,
@@ -500,8 +504,11 @@ export default function App() {
     };
 
     if (
+      activeTab === 'admin-overview' ||
+      activeTab === 'admin-final-summary' ||
       activeTab === 'paid-customers' ||
       activeTab === 'agent-workspace' ||
+      activeTab === 'agent-today-calls' ||
       activeTab === 'data-collection' ||
       activeTab === 'admin-leads'
     ) {
@@ -569,11 +576,17 @@ export default function App() {
 
   const buildDailySummary = useCallback(
     (nextLeads: Lead[], nextCallLogs: CallLog[]) => {
-      const m = computeDashboardMetrics(nextLeads, nextCallLogs, {
-        preset: 'today',
-        startDate: '',
-        endDate: '',
-      });
+      const m = computeDashboardMetrics(
+        nextLeads,
+        nextCallLogs,
+        {
+          preset: 'today',
+          startDate: '',
+          endDate: '',
+        },
+        new Date(),
+        paidCustomersRef.current
+      );
       return {
         date: getLocalDateString(),
         totalLeads: m.totalLeads,
@@ -674,7 +687,9 @@ export default function App() {
               dynamicCollectors,
               nextLeads,
               nextCallLogs,
-              nextContentPosts
+              nextContentPosts,
+              getLocalDateString(),
+              paidCustomersRef.current
             ),
           },
           { timeoutMs: effectiveTimeoutMs, signal: syncOptions?.signal }
@@ -772,7 +787,9 @@ export default function App() {
               dynamicCollectors,
               nextLeads,
               nextCallLogs,
-              nextContentPosts
+              nextContentPosts,
+              getLocalDateString(),
+              input.paidCustomers ?? paidCustomersRef.current
             ),
           },
           {
@@ -1130,15 +1147,20 @@ export default function App() {
     [addToast, settings.googleSheetsWebhookUrl, syncFromSheets]
   );
 
-  // When an authenticated session is already restored on mount, sync ONLY Today's active records
+  // When an authenticated session is restored, sync ONLY Today's active records once
+  const didInitialSheetSyncRef = useRef(false);
   useEffect(() => {
-    if (!currentUser) return;
+    if (!currentUser) {
+      didInitialSheetSyncRef.current = false;
+      return;
+    }
+    if (didInitialSheetSyncRef.current) return;
+    didInitialSheetSyncRef.current = true;
     const initialUrl = storage.getSettings().googleSheetsWebhookUrl;
     if (initialUrl) {
       void syncFromSheets(initialUrl, { scope: 'today' });
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [currentUser, syncFromSheets]);
 
   const handleSplashComplete = useCallback(() => {
     markStartupSplashSeen(typeof window !== 'undefined' ? window.sessionStorage : null);
@@ -2081,15 +2103,20 @@ export default function App() {
   // Paid Customers auto-creation & renewal handlers
   const upsertPaidCustomerForOrderConfirmed = useCallback(
     (lead: Lead, actor: User): PaidCustomer => {
-      storage.removeDeletedPaidCustomerIds([`PC-${lead.id}`, lead.id]);
+      const leadCore = extractPhoneCoreKey(lead.phone || lead.rawPhone);
+      storage.removeDeletedPaidCustomerIds(
+        [`PC-${lead.id}`, lead.id, leadCore ? `SHEET-PC-${leadCore}` : ''].filter(Boolean)
+      );
       const basePaid = mergeRemotePaidCustomers(
         paidCustomersRef.current,
         storage.getPaidCustomers(),
         storage.getDeletedPaidCustomerIds()
       );
-      const existing = basePaid.find(
-        (c) => c.leadId === lead.id || c.id === `PC-${lead.id}`
-      );
+      const existing = basePaid.find((c) => {
+        if (c.leadId === lead.id || c.id === `PC-${lead.id}`) return true;
+        const cCore = extractPhoneCoreKey(c.phone);
+        return Boolean(leadCore && cCore && cCore === leadCore);
+      });
       const nowIso = new Date().toISOString();
 
       let record: PaidCustomer;
@@ -2097,6 +2124,7 @@ export default function App() {
       if (existing) {
         record = {
           ...existing,
+          leadId: existing.leadId || lead.id,
           customerName: lead.customerName,
           phone: normalizeBdPhone(lead.phone || lead.rawPhone) || lead.phone || existing.phone,
           assignedAgentId: lead.assignedAgentId,
@@ -2382,8 +2410,34 @@ export default function App() {
     paidCustomersRef.current = nextPaid;
     setPaidCustomers(nextPaid);
 
-    const matchedLead = leadsRef.current.find((l) => l.id === updated.leadId);
-    void upsertPaidCustomerInSupabase(updated, matchedLead?.facebookLink ?? '').catch(() => {});
+    const targetCore = extractPhoneCoreKey(target.phone);
+    const matchedLead = leadsRef.current.find((l) => {
+      if (target.leadId && l.id === target.leadId) return true;
+      if (target.id === `PC-${l.id}`) return true;
+      if (l.status !== 'Order Confirmed') return false;
+      const lCore = extractPhoneCoreKey(l.phone || l.rawPhone);
+      return Boolean(targetCore && lCore && lCore === targetCore);
+    });
+
+    if (matchedLead) {
+      const leadPatched: Lead = {
+        ...matchedLead,
+        customerName: updated.customerName,
+        phone: updated.phone,
+        rawPhone: updated.phone,
+        assignedAgentId: updated.assignedAgentId,
+        assignedAgentName: updated.assignedAgentName,
+        updatedAt: updated.updatedAt,
+      };
+      const nextLeads = leadsRef.current.map((l) =>
+        l.id === matchedLead.id ? leadPatched : l
+      );
+      leadsRef.current = nextLeads;
+      setLeads(nextLeads);
+      void updateLeadInSupabase(leadPatched, updated).catch(() => {});
+    } else {
+      void upsertPaidCustomerInSupabase(updated, '').catch(() => {});
+    }
 
     const packageLabel = updated.packageName?.trim() || 'Not Assigned';
     appendAudit(
@@ -2519,6 +2573,28 @@ export default function App() {
       void updateLeadInSupabase(downgradedLead).catch(() => {});
     }
 
+    // Downgrade matching Order Confirmed CallLogs to Done so Final Daily Summary & Today calls stay consistent
+    let nextCallLogs = callLogsRef.current;
+    const patchedCallLogs: CallLog[] = [];
+    nextCallLogs = callLogsRef.current.map((log) => {
+      if (log.newStatus !== 'Order Confirmed') return log;
+      const matchesId = Boolean(
+        (target.leadId && log.leadId === target.leadId) ||
+          (target.id.startsWith('PC-') && log.leadId === target.id.slice(3))
+      );
+      const logCore = extractPhoneCoreKey(log.phone);
+      const matchesPhone = Boolean(corePhone && logCore && logCore === corePhone);
+      if (!matchesId && !matchesPhone) return log;
+      const patched: CallLog = { ...log, newStatus: 'Done' };
+      patchedCallLogs.push(patched);
+      return patched;
+    });
+    if (patchedCallLogs.length > 0) {
+      callLogsRef.current = nextCallLogs;
+      setCallLogs(nextCallLogs);
+      void syncPulledRecordsToSupabase({ callLogs: patchedCallLogs }).catch(() => {});
+    }
+
     appendAudit(
       currentUser,
       'PAID_CUSTOMER_DELETED',
@@ -2544,14 +2620,14 @@ export default function App() {
         deletedPaidCustomerIds: nextDeletedIds,
       },
       nextLeads,
-      callLogsRef.current
+      nextCallLogs
     ).then(() => {
       if (downgradedLead) {
         void triggerRealtimeSync(
           settings.googleSheetsWebhookUrl,
           { event: 'LEAD_UPDATED', lead: downgradedLead },
           nextLeads,
-          callLogsRef.current
+          nextCallLogs
         );
       }
     });
@@ -2894,9 +2970,12 @@ export default function App() {
       storage.getPaidCustomers(),
       storage.getDeletedPaidCustomerIds()
     );
-    const matchingPaid = basePaid.find(
-      (c) => c.leadId === target.id || c.id === `PC-${target.id}`
-    );
+    const targetCore = extractPhoneCoreKey(target.phone || target.rawPhone);
+    const matchingPaid = basePaid.find((c) => {
+      if (c.leadId === target.id || c.id === `PC-${target.id}`) return true;
+      const cCore = extractPhoneCoreKey(c.phone);
+      return Boolean(targetCore && cCore && cCore === targetCore);
+    });
     if (matchingPaid) {
       syncedPaidCustomer = {
         ...matchingPaid,
@@ -2978,6 +3057,38 @@ export default function App() {
 
     void deleteLeadInSupabase(leadId).catch(() => {});
     void deleteLeadViaApi(leadId).catch(() => {});
+
+    // Remove any Paid Customer strictly linked to this deleted lead so Analytics & Paid Customers stay consistent
+    const basePaid = mergeRemotePaidCustomers(
+      paidCustomersRef.current,
+      storage.getPaidCustomers(),
+      storage.getDeletedPaidCustomerIds()
+    );
+    const linkedPaid = basePaid.find(
+      (c) => c.leadId === target.id || c.id === `PC-${target.id}`
+    );
+    if (linkedPaid) {
+      const nextPaid = basePaid.filter((c) => c.id !== linkedPaid.id);
+      paidCustomersRef.current = nextPaid;
+      setPaidCustomers(nextPaid);
+      const paidCore = extractPhoneCoreKey(linkedPaid.phone);
+      storage.addDeletedPaidCustomerIds(
+        [
+          linkedPaid.id,
+          linkedPaid.leadId,
+          linkedPaid.leadId ? `PC-${linkedPaid.leadId}` : '',
+          paidCore ? `SHEET-PC-${paidCore}` : '',
+        ].filter(Boolean)
+      );
+      void deletePaidCustomerInSupabase(linkedPaid.id, {
+        leadId: linkedPaid.leadId,
+        phone: linkedPaid.phone,
+      }).catch(() => {});
+      void deletePaidCustomerViaApi(linkedPaid.id, {
+        leadId: linkedPaid.leadId,
+        phone: linkedPaid.phone,
+      }).catch(() => {});
+    }
 
     appendAudit(
       currentUser,
@@ -3241,53 +3352,59 @@ export default function App() {
       return getDueRenewalCustomers(paidCustomers);
     }
     if (currentUser.role === 'agent') {
-      return getDueRenewalCustomers(paidCustomers, new Date(), currentUser.id);
+      return getDueRenewalCustomers(paidCustomers, new Date(), currentUser.id, currentUser.name);
     }
     return [];
   }, [currentUser, paidCustomers]);
 
   const agentTodayCallsCount = useMemo(() => {
     if (!currentUser || currentUser.role !== 'agent') return 0;
-    return getAgentTodayCallLogs(callLogs, currentUser.id).length;
+    return getAgentTodayCallLogs(callLogs, currentUser.id, undefined, currentUser.name).length;
   }, [currentUser, callLogs]);
 
-  // Top bar contextual quick stat per role (strict Today-only for Agents, Collectors, Poster; All-time for Admin)
+  // Top bar contextual quick stat per role
   const quickStat = useMemo(() => {
     if (!currentUser) return { label: '', value: '' };
     if (currentUser.role === 'admin') {
+      const todayYmd = getLocalDateString();
       const todayLeads = filterTodayLeads(leads);
-      const confirmedToday = todayLeads.filter((l) => l.status === 'Order Confirmed').length;
+      const todayPaid = paidCustomers.filter(
+        (c) => parseDateToYmd(c.confirmedDate) === todayYmd
+      );
+      const confirmedToday = reconcileConfirmedOrders(todayLeads, todayPaid).length;
       return { label: 'Today Confirmed', value: `${confirmedToday} / ${todayLeads.length}` };
     }
     if (currentUser.role === 'agent') {
-      const scheduled = getScheduledFollowUps(leads, currentUser.id).length;
+      const scheduled = getScheduledFollowUps(leads, currentUser.id, currentUser.name).length;
       return { label: 'Scheduled Follow-ups', value: String(scheduled) };
     }
     if (currentUser.role === 'poster') {
       const postStats = computeKawsarPostStats(contentPosts);
       return { label: 'Entries Today', value: String(postStats.todayCount) };
     }
-    const mineToday = filterCollectorTodayLeads(leads).filter(
-      (l) => l.collectorId === currentUser.id
+    const mineToday = filterCollectorTodayLeads(leads).filter((l) =>
+      doesRecordMatchCollector(l.collectorId, l.collectorName, currentUser)
     ).length;
     return { label: 'Collected Today', value: String(mineToday) };
-  }, [currentUser, leads, contentPosts]);
+  }, [currentUser, leads, contentPosts, paidCustomers]);
 
   const welcomeContext = useMemo<RoleWelcomeContext>(() => {
     if (!currentUser) return {};
     if (currentUser.role === 'agent') {
       const activeQueue = filterAgentWorkspaceLeads(leads).filter(
-        (l) => l.assignedAgentId === currentUser.id && l.status !== 'Done'
+        (l) =>
+          doesRecordMatchAgent(l.assignedAgentId, l.assignedAgentName, currentUser) &&
+          l.status !== 'Done'
       ).length;
-      const scheduled = getScheduledFollowUps(leads, currentUser.id).length;
+      const scheduled = getScheduledFollowUps(leads, currentUser.id, currentUser.name).length;
       return {
         agentActiveQueueCount: activeQueue,
         agentScheduledCount: scheduled,
       };
     }
     if (currentUser.role === 'collector') {
-      const collectedToday = filterCollectorTodayLeads(leads).filter(
-        (l) => l.collectorId === currentUser.id
+      const collectedToday = filterCollectorTodayLeads(leads).filter((l) =>
+        doesRecordMatchCollector(l.collectorId, l.collectorName, currentUser)
       ).length;
       return { todayCollectedCount: collectedToday };
     }
@@ -3370,6 +3487,7 @@ export default function App() {
             collectors={dataCollectors}
             leads={leads}
             callLogs={callLogs}
+            paidCustomers={paidCustomers}
             duplicateAttempts={duplicateAttempts}
             contentPosts={contentPosts}
             dueRenewals={dueRenewals}
@@ -3378,8 +3496,8 @@ export default function App() {
             onDownloadDailyReport={(filename) =>
               addToast(
                 'success',
-                'Daily Report Downloaded',
-                `Exported ${filename} with today's agent calls, orders, and follow-ups.`
+                'Report Downloaded',
+                `Exported ${filename} with agent calls, confirmed orders, and follow-ups.`
               )
             }
           />
@@ -3392,6 +3510,7 @@ export default function App() {
             leads={leads}
             callLogs={callLogs}
             contentPosts={contentPosts}
+            paidCustomers={paidCustomers}
             onDownloadCsv={(filename) =>
               addToast(
                 'success',

@@ -59,8 +59,8 @@ export function AgentTodayCallsView({
 
   // Strict Today-only & per-agent isolation
   const todayCalls = useMemo(
-    () => getAgentTodayCallLogs(callLogs, agent.id),
-    [callLogs, agent.id]
+    () => getAgentTodayCallLogs(callLogs, agent.id, undefined, agent.name),
+    [callLogs, agent.id, agent.name]
   );
 
   const confirmedTodayCount = useMemo(

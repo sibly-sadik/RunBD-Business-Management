@@ -14,6 +14,7 @@ import {
   DateRangePreset,
   DuplicateAttempt,
   Lead,
+  PaidCustomer,
   User,
 } from '../types';
 import {
@@ -21,9 +22,11 @@ import {
   computeAgentPerformance,
   computeCollectorStats,
   computeDashboardMetrics,
+  doesRecordMatchAgent,
   DueRenewalItem,
   generateDailyReportCsv,
   getDhakaDateString,
+  getLeadCollectedYmd,
   isWithinDateRange,
 } from '../utils/leadLogic';
 import { AdminAgentDetailSection } from './AdminAgentDetailSection';
@@ -35,6 +38,7 @@ interface AdminDashboardViewProps {
   collectors: User[];
   leads: Lead[];
   callLogs: CallLog[];
+  paidCustomers?: PaidCustomer[];
   duplicateAttempts: DuplicateAttempt[];
   contentPosts: ContentPost[];
   dueRenewals: DueRenewalItem[];
@@ -59,6 +63,7 @@ export function AdminDashboardView({
   collectors,
   leads,
   callLogs,
+  paidCustomers = [],
   duplicateAttempts,
   contentPosts,
   dueRenewals,
@@ -70,11 +75,16 @@ export function AdminDashboardView({
   const [dateFilter, setDateFilter] = useState<DateRangeFilter>(() => {
     const dhakaToday = getDhakaDateString();
     return {
-      preset: 'all',
+      preset: 'today',
       startDate: addDaysToYmd(dhakaToday, -7),
       endDate: dhakaToday,
     };
   });
+
+  const knownAgentIds = useMemo(
+    () => new Set(agents.map((a) => a.id)),
+    [agents]
+  );
 
   const activeAgent = useMemo(
     () => agents.find((a) => a.id === selectedAgentTab) ?? null,
@@ -84,8 +94,18 @@ export function AdminDashboardView({
   const handleDownloadDailyReport = () => {
     const today = new Date();
     const dateStamp = getDhakaDateString(today);
-    const filename = `runbd_daily_report_${dateStamp}.csv`;
-    const csv = generateDailyReportCsv(agents, leads, callLogs, today);
+    const filename =
+      dateFilter.preset === 'today'
+        ? `runbd_daily_report_${dateStamp}.csv`
+        : `runbd_report_${dateFilter.preset}_${dateStamp}.csv`;
+    const csv = generateDailyReportCsv(
+      agents,
+      leads,
+      callLogs,
+      today,
+      dateFilter,
+      paidCustomers
+    );
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -97,13 +117,14 @@ export function AdminDashboardView({
   };
 
   const metrics = useMemo(
-    () => computeDashboardMetrics(leads, callLogs, dateFilter),
-    [leads, callLogs, dateFilter]
+    () => computeDashboardMetrics(leads, callLogs, dateFilter, new Date(), paidCustomers),
+    [leads, callLogs, dateFilter, paidCustomers]
   );
 
   const agentPerf = useMemo(
-    () => computeAgentPerformance(agents, leads, callLogs, dateFilter),
-    [agents, leads, callLogs, dateFilter]
+    () =>
+      computeAgentPerformance(agents, leads, callLogs, dateFilter, new Date(), paidCustomers),
+    [agents, leads, callLogs, dateFilter, paidCustomers]
   );
 
   const collectorStats = useMemo(
@@ -111,22 +132,29 @@ export function AdminDashboardView({
     [collectors, leads, duplicateAttempts]
   );
 
+  const filteredLeadsInRange = useMemo(
+    () =>
+      leads.filter((l) =>
+        isWithinDateRange(getLeadCollectedYmd(l) ?? l.createdAt, dateFilter)
+      ),
+    [leads, dateFilter]
+  );
+
   const statusBreakdown = useMemo(() => {
-    const filtered = leads.filter((l) => isWithinDateRange(l.createdAt, dateFilter));
     const counts = new Map<CallStatus, number>();
-    for (const l of filtered) {
+    for (const l of filteredLeadsInRange) {
       counts.set(l.status, (counts.get(l.status) ?? 0) + 1);
     }
-    const total = filtered.length || 1;
+    const total = filteredLeadsInRange.length;
     return Array.from(counts.entries())
       .map(([status, count]) => ({
         status,
         count,
-        pct: Math.round((count / total) * 100),
+        pct: total > 0 ? Math.round((count / total) * 100) : 0,
         color: DONUT_COLORS[status],
       }))
       .sort((a, b) => b.count - a.count);
-  }, [leads, dateFilter]);
+  }, [filteredLeadsInRange]);
 
   const maxBarValue = useMemo(() => {
     const vals = agentPerf.flatMap((a) => [a.totalCalls, a.conversions, a.assignedLeads]);
@@ -247,7 +275,9 @@ export function AdminDashboardView({
         </button>
 
         {agents.map((agent) => {
-          const count = leads.filter((l) => l.assignedAgentId === agent.id).length;
+          const count = filteredLeadsInRange.filter((l) =>
+            doesRecordMatchAgent(l.assignedAgentId, l.assignedAgentName, agent, knownAgentIds)
+          ).length;
           const isSelected = selectedAgentTab === agent.id;
           return (
             <button
@@ -276,6 +306,8 @@ export function AdminDashboardView({
           agent={activeAgent}
           leads={leads}
           callLogs={callLogs}
+          paidCustomers={paidCustomers}
+          allAgentIds={knownAgentIds}
           dateFilter={dateFilter}
         />
       ) : (

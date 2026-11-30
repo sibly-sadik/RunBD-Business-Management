@@ -1187,7 +1187,7 @@ export function mergeRemotePaidCustomers(
     const phoneCore = extractPhoneCoreKey(phone);
     const fallbackMatchedId =
       (!byId.has(candidateId) && leadId ? idByLeadId.get(leadId) : undefined) ||
-      (!byId.has(candidateId) && candidateId.startsWith('SHEET-PC-') && phoneCore
+      (!byId.has(candidateId) && phoneCore
         ? idByPhoneCore.get(phoneCore)
         : undefined);
     const id = fallbackMatchedId ?? candidateId;

@@ -17,7 +17,9 @@ import {
   buildDhakaFollowUpIso,
   buildSafeExternalUrl,
   buildTelUrl,
+  doesRecordMatchAgent,
   DueRenewalItem,
+  extractPhoneCoreKey,
   filterAgentAssignedQueueLeads,
   filterAgentWorkspaceLeads,
   formatBdPhoneDisplay,
@@ -31,8 +33,10 @@ import {
   getScheduledFollowUps,
   isFollowUpDueToday,
   isLeadCarriedOver,
+  isLeadCollectedToday,
   openWhatsAppChat,
   parseDateToYmd,
+  reconcileConfirmedOrders,
 } from '../utils/leadLogic';
 import { DONE_LAND_PULSE_MS } from '../utils/doneFlyLogic';
 import { CopyPhoneButton } from './CopyPhoneButton';
@@ -105,21 +109,21 @@ export function AgentWorkspaceView({
   const myLeads = useMemo(
     () =>
       filterAgentWorkspaceLeads(leads)
-        .filter((l) => l.assignedAgentId === agent.id)
+        .filter((l) => doesRecordMatchAgent(l.assignedAgentId, l.assignedAgentName, agent))
         .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()),
-    [leads, agent.id]
+    [leads, agent]
   );
 
   const myCallHistory = useMemo(
-    () => getAgentTodayCallLogs(callLogs, agent.id),
-    [callLogs, agent.id]
+    () => getAgentTodayCallLogs(callLogs, agent.id, undefined, agent.name),
+    [callLogs, agent.id, agent.name]
   );
 
   const myCallsToday = myCallHistory.length;
 
   const scheduledFollowUps = useMemo(
-    () => getScheduledFollowUps(leads, agent.id),
-    [leads, agent.id]
+    () => getScheduledFollowUps(leads, agent.id, agent.name),
+    [leads, agent.id, agent.name]
   );
 
   const todayFollowUpsCount = useMemo(
@@ -148,12 +152,28 @@ export function AgentWorkspaceView({
   );
 
   const confirmedCount = useMemo(() => {
-    const paidMatch = paidCustomers.filter((c) => c.assignedAgentId === agent.id).length;
-    const leadMatch = leads.filter(
-      (l) => l.assignedAgentId === agent.id && l.status === 'Order Confirmed'
-    ).length;
-    return Math.max(paidMatch, leadMatch);
-  }, [paidCustomers, leads, agent.id]);
+    const todayLeads = myLeads.filter((l) => isLeadCollectedToday(l));
+    const todayPaid = paidCustomers.filter(
+      (c) =>
+        doesRecordMatchAgent(c.assignedAgentId, c.assignedAgentName, agent) &&
+        parseDateToYmd(c.confirmedDate) === todayStr
+    );
+    const reconciled = reconcileConfirmedOrders(todayLeads, todayPaid);
+    const seenLeadIds = new Set(reconciled.map((r) => r.leadId).filter(Boolean));
+    const seenPhones = new Set(reconciled.map((r) => r.phoneCore).filter(Boolean));
+    let count = reconciled.length;
+    for (const c of myCallHistory) {
+      if (c.newStatus !== 'Order Confirmed') continue;
+      const lid = String(c.leadId ?? '').trim();
+      const ph = extractPhoneCoreKey(c.phone ?? '');
+      if (lid && seenLeadIds.has(lid)) continue;
+      if (ph && seenPhones.has(ph)) continue;
+      if (lid) seenLeadIds.add(lid);
+      if (ph) seenPhones.add(ph);
+      count++;
+    }
+    return count;
+  }, [myLeads, paidCustomers, agent, todayStr, myCallHistory]);
 
   const activeQueueLeads = useMemo(
     () => myLeads.filter((l) => l.status !== 'Done'),

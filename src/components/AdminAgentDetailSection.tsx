@@ -7,16 +7,28 @@ import {
   PhoneCall,
   Search,
 } from 'lucide-react';
-import { CALL_STATUSES, CallLog, CallStatus, DateRangeFilter, Lead, User } from '../types';
+import {
+  CALL_STATUSES,
+  CallLog,
+  CallStatus,
+  DateRangeFilter,
+  Lead,
+  PaidCustomer,
+  User,
+} from '../types';
 import {
   buildTelUrl,
+  deduplicateSameDayCallLogs,
+  doesRecordMatchAgent,
   formatBdPhoneDisplay,
   formatDateTime,
   formatShortDate,
   formatTime,
+  getLeadCollectedYmd,
   isFollowUpDueToday,
   isWithinDateRange,
   openWhatsAppChat,
+  reconcileConfirmedOrders,
 } from '../utils/leadLogic';
 import { StatusBadge } from './StatusBadge';
 
@@ -24,6 +36,8 @@ interface AdminAgentDetailSectionProps {
   agent: User;
   leads: Lead[];
   callLogs: CallLog[];
+  paidCustomers?: PaidCustomer[];
+  allAgentIds?: ReadonlySet<string>;
   dateFilter: DateRangeFilter;
 }
 
@@ -31,6 +45,8 @@ export function AdminAgentDetailSection({
   agent,
   leads,
   callLogs,
+  paidCustomers = [],
+  allAgentIds,
   dateFilter,
 }: AdminAgentDetailSectionProps) {
   const [search, setSearch] = useState('');
@@ -39,28 +55,47 @@ export function AdminAgentDetailSection({
   const agentLeads = useMemo(
     () =>
       leads
-        .filter((l) => l.assignedAgentId === agent.id)
+        .filter((l) =>
+          doesRecordMatchAgent(l.assignedAgentId, l.assignedAgentName, agent, allAgentIds)
+        )
         .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()),
-    [leads, agent.id]
+    [leads, agent, allAgentIds]
   );
 
   const rangeLeads = useMemo(
-    () => agentLeads.filter((l) => isWithinDateRange(l.createdAt, dateFilter)),
+    () =>
+      agentLeads.filter((l) =>
+        isWithinDateRange(getLeadCollectedYmd(l) ?? l.createdAt, dateFilter)
+      ),
     [agentLeads, dateFilter]
+  );
+
+  const rangePaidCustomers = useMemo(
+    () =>
+      paidCustomers.filter(
+        (c) =>
+          doesRecordMatchAgent(c.assignedAgentId, c.assignedAgentName, agent, allAgentIds) &&
+          isWithinDateRange(c.confirmedDate, dateFilter)
+      ),
+    [paidCustomers, agent, allAgentIds, dateFilter]
   );
 
   const agentCallLogs = useMemo(
     () =>
-      callLogs
-        .filter((c) => c.agentId === agent.id && isWithinDateRange(c.timestamp, dateFilter))
-        .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()),
-    [callLogs, agent.id, dateFilter]
+      deduplicateSameDayCallLogs(
+        callLogs.filter(
+          (c) =>
+            doesRecordMatchAgent(c.agentId, c.agentName, agent, allAgentIds) &&
+            isWithinDateRange(c.timestamp, dateFilter)
+        )
+      ).sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()),
+    [callLogs, agent, allAgentIds, dateFilter]
   );
 
   const followUps = useMemo(
     () =>
       agentLeads
-        .filter((l) => Boolean(l.followUpAt))
+        .filter((l) => l.status !== 'Done' && Boolean(l.followUpAt))
         .sort(
           (a, b) =>
             new Date(a.followUpAt ?? 0).getTime() - new Date(b.followUpAt ?? 0).getTime()
@@ -74,8 +109,8 @@ export function AdminAgentDetailSection({
   );
 
   const confirmedCount = useMemo(
-    () => rangeLeads.filter((l) => l.status === 'Order Confirmed').length,
-    [rangeLeads]
+    () => reconcileConfirmedOrders(rangeLeads, rangePaidCustomers).length,
+    [rangeLeads, rangePaidCustomers]
   );
 
   const interestedCount = useMemo(
@@ -84,13 +119,15 @@ export function AdminAgentDetailSection({
   );
 
   const conversions = confirmedCount + interestedCount;
-  const denominator = Math.max(agentCallLogs.length, rangeLeads.length);
+  const denominator = Math.max(agentCallLogs.length, rangeLeads.length, confirmedCount);
   const successRate =
-    denominator > 0 ? Number(((conversions / denominator) * 100).toFixed(1)) : 0;
+    denominator > 0 && Number.isFinite(conversions / denominator)
+      ? Number(((conversions / denominator) * 100).toFixed(1))
+      : 0;
 
   const filteredLeads = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return agentLeads.filter((l) => {
+    return rangeLeads.filter((l) => {
       if (statusFilter !== 'ALL' && l.status !== statusFilter) return false;
       if (!q) return true;
       return (
@@ -99,7 +136,7 @@ export function AdminAgentDetailSection({
         l.lastCallNotes.toLowerCase().includes(q)
       );
     });
-  }, [agentLeads, search, statusFilter]);
+  }, [rangeLeads, search, statusFilter]);
 
   return (
     <div className="space-y-6">
@@ -108,8 +145,13 @@ export function AdminAgentDetailSection({
         <div className="app-kpi-card p-4">
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Assigned Leads</p>
           <p className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-slate-900 dark:text-white">
-            {agentLeads.length}
+            {rangeLeads.length}
           </p>
+          {dateFilter.preset !== 'all' && agentLeads.length !== rangeLeads.length && (
+            <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+              {agentLeads.length} all-time
+            </p>
+          )}
         </div>
         <div className="app-kpi-card p-4">
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Calls Logged</p>
@@ -228,7 +270,8 @@ export function AdminAgentDetailSection({
               {agent.name}&apos;s Assigned Leads
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
-              Showing {filteredLeads.length} of {agentLeads.length} leads assigned to {agent.name}
+              Showing {filteredLeads.length} of {rangeLeads.length} leads in selected range (
+              {agentLeads.length} all-time)
             </p>
           </div>
 
@@ -263,8 +306,8 @@ export function AdminAgentDetailSection({
 
         {filteredLeads.length === 0 ? (
           <div className="p-10 text-center text-sm text-slate-500 dark:text-slate-400">
-            {agentLeads.length === 0
-              ? `No leads are assigned to ${agent.name} yet.`
+            {rangeLeads.length === 0
+              ? `No leads assigned to ${agent.name} in the selected date range.`
               : 'No leads match your current filter.'}
           </div>
         ) : (

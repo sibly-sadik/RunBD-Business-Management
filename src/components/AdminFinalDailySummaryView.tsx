@@ -16,7 +16,7 @@ import {
   Video,
   X,
 } from 'lucide-react';
-import { CallLog, ContentPost, Lead, User } from '../types';
+import { CallLog, ContentPost, Lead, PaidCustomer, User } from '../types';
 import {
   attemptNativePrint,
   downloadFinalDailySummaryPdf,
@@ -38,6 +38,7 @@ interface AdminFinalDailySummaryViewProps {
   leads: Lead[];
   callLogs: CallLog[];
   contentPosts: ContentPost[];
+  paidCustomers?: PaidCustomer[];
   onDownloadCsv: (filename: string) => void;
 }
 
@@ -47,6 +48,7 @@ export function AdminFinalDailySummaryView({
   leads,
   callLogs,
   contentPosts,
+  paidCustomers = [],
   onDownloadCsv,
 }: AdminFinalDailySummaryViewProps) {
   const todayStr = getLocalDateString();
@@ -72,9 +74,10 @@ export function AdminFinalDailySummaryView({
         leads,
         callLogs,
         contentPosts,
-        selectedDate
+        selectedDate,
+        paidCustomers
       ),
-    [agents, collectors, leads, callLogs, contentPosts, selectedDate]
+    [agents, collectors, leads, callLogs, contentPosts, selectedDate, paidCustomers]
   );
 
   const dateCalls = useMemo(
@@ -91,6 +94,18 @@ export function AdminFinalDailySummaryView({
         .filter((l) => getLeadCollectedYmd(l) === selectedDate)
         .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
     [leads, selectedDate]
+  );
+
+  const datePaidCustomers = useMemo(
+    () =>
+      paidCustomers
+        .filter((c) => parseDateToYmd(c.confirmedDate) === selectedDate)
+        .sort(
+          (a, b) =>
+            (Date.parse(b.updatedAt || b.createdAt) || 0) -
+            (Date.parse(a.updatedAt || a.createdAt) || 0)
+        ),
+    [paidCustomers, selectedDate]
   );
 
   const datePosts = useMemo(
@@ -613,6 +628,57 @@ export function AdminFinalDailySummaryView({
                         </td>
                         <td className="py-2 px-3 text-slate-600 dark:text-slate-300 max-w-xs truncate">
                           {call.notes || '—'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
+          {/* Selected Date Paid Customers Confirmed */}
+          <div>
+            <h3 className="text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2">
+              Paid Customers Confirmed on {summary.date} ({datePaidCustomers.length})
+            </h3>
+            {datePaidCustomers.length === 0 ? (
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                No Paid Customers confirmed on {summary.date}.
+              </p>
+            ) : (
+              <div className="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-xl print:rounded-md">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="bg-slate-50 dark:bg-slate-900/60 text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
+                      <th className="py-2 px-3 font-semibold">Customer</th>
+                      <th className="py-2 px-3 font-semibold">Phone</th>
+                      <th className="py-2 px-3 font-semibold">Agent</th>
+                      <th className="py-2 px-3 font-semibold">Package</th>
+                      <th className="py-2 px-3 font-semibold">Renewal Date</th>
+                      <th className="py-2 px-3 font-semibold">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                    {datePaidCustomers.map((pc) => (
+                      <tr key={pc.id}>
+                        <td className="py-2 px-3 font-medium text-slate-900 dark:text-slate-100">
+                          {pc.customerName}
+                        </td>
+                        <td className="py-2 px-3 font-mono text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                          {formatBdPhoneDisplay(pc.phone)}
+                        </td>
+                        <td className="py-2 px-3 font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap">
+                          {pc.assignedAgentName ?? 'Unassigned'}
+                        </td>
+                        <td className="py-2 px-3 text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                          {pc.packageName?.trim() || 'Not Assigned'}
+                        </td>
+                        <td className="py-2 px-3 font-mono text-slate-500 whitespace-nowrap">
+                          {pc.renewalDate}
+                        </td>
+                        <td className="py-2 px-3 font-semibold text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
+                          {pc.renewalStatus}
                         </td>
                       </tr>
                     ))}

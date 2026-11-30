@@ -1050,6 +1050,205 @@ export function filterTodayCallLogs(logs: CallLog[], now: Date = new Date()): Ca
 }
 
 /**
+ * Matches a record's assigned agent ID/name against an Agent user, handling both
+ * exact ID matches and synthetic `agent-<slug>` / legacy ID mismatches when names match.
+ */
+export function doesRecordMatchAgent(
+  recordAgentId: string | null | undefined,
+  recordAgentName: string | null | undefined,
+  agent: Pick<User, 'id' | 'name'>,
+  allKnownAgentIds?: ReadonlySet<string>
+): boolean {
+  const recId = String(recordAgentId ?? '').trim();
+  const targetId = String(agent.id ?? '').trim();
+  if (recId && targetId && recId === targetId) return true;
+
+  const recName = String(recordAgentName ?? '').trim().toLowerCase();
+  const targetName = String(agent.name ?? '').trim().toLowerCase();
+  if (!recName || !targetName || recName !== targetName) return false;
+
+  if (
+    recId &&
+    allKnownAgentIds &&
+    allKnownAgentIds.has(recId) &&
+    !recId.startsWith('agent-')
+  ) {
+    return false;
+  }
+
+  return (
+    !recId ||
+    recId.startsWith('agent-') ||
+    targetId.startsWith('agent-') ||
+    Boolean(allKnownAgentIds && !allKnownAgentIds.has(recId))
+  );
+}
+
+/**
+ * Matches a record's collector ID/name against a Data Collector user cleanly.
+ */
+export function doesRecordMatchCollector(
+  recordCollectorId: string | null | undefined,
+  recordCollectorName: string | null | undefined,
+  collector: Pick<User, 'id' | 'name'>,
+  allKnownCollectorIds?: ReadonlySet<string>
+): boolean {
+  const recId = String(recordCollectorId ?? '').trim();
+  const targetId = String(collector.id ?? '').trim();
+  if (recId && targetId && recId === targetId) return true;
+
+  const recName = String(recordCollectorName ?? '').trim().toLowerCase();
+  const targetName = String(collector.name ?? '').trim().toLowerCase();
+  if (!recName || !targetName || recName !== targetName) return false;
+
+  if (
+    recId &&
+    allKnownCollectorIds &&
+    allKnownCollectorIds.has(recId) &&
+    !recId.startsWith('collector-')
+  ) {
+    return false;
+  }
+
+  return (
+    !recId ||
+    recId.startsWith('collector-') ||
+    targetId.startsWith('collector-') ||
+    Boolean(allKnownCollectorIds && !allKnownCollectorIds.has(recId))
+  );
+}
+
+function safePercentage(numerator: number, denominator: number): number {
+  if (!Number.isFinite(numerator) || !Number.isFinite(denominator) || denominator <= 0) {
+    return 0;
+  }
+  const value = Number(((numerator / denominator) * 100).toFixed(1));
+  return Number.isFinite(value) ? value : 0;
+}
+
+export interface ReconciledConfirmedOrder {
+  key: string;
+  leadId: string;
+  phoneCore: string;
+  agentId: string | null;
+  agentName: string | null;
+}
+
+/**
+ * Reconciles confirmed orders across in-range Leads and in-range Paid Customers
+ * without double-counting when both refer to the same leadId or normalized BD phone.
+ */
+export function reconcileConfirmedOrders(
+  leadsInRange: Lead[],
+  paidCustomersInRange: PaidCustomer[] = []
+): ReconciledConfirmedOrder[] {
+  const result: ReconciledConfirmedOrder[] = [];
+  const seenLeadIds = new Set<string>();
+  const seenPhones = new Set<string>();
+
+  for (const pc of paidCustomersInRange) {
+    const rawId = String(pc.id ?? '').trim();
+    const derivedLeadId =
+      String(pc.leadId ?? '').trim() ||
+      (rawId.startsWith('PC-') && !rawId.startsWith('PC-MAN-') ? rawId.slice(3) : '');
+    const phoneCore = extractPhoneCoreKey(pc.phone ?? '');
+
+    if (derivedLeadId && seenLeadIds.has(derivedLeadId)) continue;
+    if (phoneCore && seenPhones.has(phoneCore)) continue;
+
+    if (derivedLeadId) seenLeadIds.add(derivedLeadId);
+    if (phoneCore) seenPhones.add(phoneCore);
+
+    result.push({
+      key: rawId || (derivedLeadId ? `PC-${derivedLeadId}` : `PH-${phoneCore}`),
+      leadId: derivedLeadId,
+      phoneCore,
+      agentId: pc.assignedAgentId ?? null,
+      agentName: pc.assignedAgentName ?? null,
+    });
+  }
+
+  for (const lead of leadsInRange) {
+    if (lead.status !== 'Order Confirmed') continue;
+    const leadId = String(lead.id ?? '').trim();
+    const phoneCore = extractPhoneCoreKey(lead.phone || lead.rawPhone || '');
+
+    if (leadId && seenLeadIds.has(leadId)) continue;
+    if (phoneCore && seenPhones.has(phoneCore)) continue;
+
+    if (leadId) seenLeadIds.add(leadId);
+    if (phoneCore) seenPhones.add(phoneCore);
+
+    result.push({
+      key: leadId || `PH-${phoneCore}`,
+      leadId,
+      phoneCore,
+      agentId: lead.assignedAgentId ?? null,
+      agentName: lead.assignedAgentName ?? null,
+    });
+  }
+
+  return result;
+}
+
+/**
+ * Reconciles confirmed orders on a specific date across CallLogs (`Order Confirmed`)
+ * and PaidCustomers (`confirmedDate === targetDate`), avoiding duplicates by leadId or phone.
+ */
+export function reconcileConfirmedOrdersFromCallsAndPaid(
+  confirmedCalls: CallLog[],
+  paidCustomersOnDate: PaidCustomer[] = []
+): ReconciledConfirmedOrder[] {
+  const result: ReconciledConfirmedOrder[] = [];
+  const seenLeadIds = new Set<string>();
+  const seenPhones = new Set<string>();
+
+  for (const pc of paidCustomersOnDate) {
+    const rawId = String(pc.id ?? '').trim();
+    const derivedLeadId =
+      String(pc.leadId ?? '').trim() ||
+      (rawId.startsWith('PC-') && !rawId.startsWith('PC-MAN-') ? rawId.slice(3) : '');
+    const phoneCore = extractPhoneCoreKey(pc.phone ?? '');
+
+    if (derivedLeadId && seenLeadIds.has(derivedLeadId)) continue;
+    if (phoneCore && seenPhones.has(phoneCore)) continue;
+
+    if (derivedLeadId) seenLeadIds.add(derivedLeadId);
+    if (phoneCore) seenPhones.add(phoneCore);
+
+    result.push({
+      key: rawId || (derivedLeadId ? `PC-${derivedLeadId}` : `PH-${phoneCore}`),
+      leadId: derivedLeadId,
+      phoneCore,
+      agentId: pc.assignedAgentId ?? null,
+      agentName: pc.assignedAgentName ?? null,
+    });
+  }
+
+  for (const call of confirmedCalls) {
+    if (call.newStatus !== 'Order Confirmed') continue;
+    const leadId = String(call.leadId ?? '').trim();
+    const phoneCore = extractPhoneCoreKey(call.phone ?? '');
+
+    if (leadId && seenLeadIds.has(leadId)) continue;
+    if (phoneCore && seenPhones.has(phoneCore)) continue;
+
+    if (leadId) seenLeadIds.add(leadId);
+    if (phoneCore) seenPhones.add(phoneCore);
+
+    result.push({
+      key: leadId || call.id || `PH-${phoneCore}`,
+      leadId,
+      phoneCore,
+      agentId: call.agentId ?? null,
+      agentName: call.agentName ?? null,
+    });
+  }
+
+  return result;
+}
+
+/**
  * Returns only call logs recorded Today (YYYY-MM-DD local date) by the specified agent,
  * deduplicated to max 1 entry per lead/phone and sorted newest-first by timestamp.
  * Excludes previous-day logs and other agents' calls.
@@ -1057,12 +1256,17 @@ export function filterTodayCallLogs(logs: CallLog[], now: Date = new Date()): Ca
 export function getAgentTodayCallLogs(
   logs: CallLog[],
   agentId: string,
-  now: Date = new Date()
+  now: Date = new Date(),
+  agentName?: string
 ): CallLog[] {
-  if (!agentId) return [];
-  const todayForAgent = logs.filter(
-    (c) => c.agentId === agentId && isTimestampToday(c.timestamp, now)
-  );
+  if (!agentId && !agentName) return [];
+  const agentObj = { id: agentId, name: agentName ?? '' };
+  const todayForAgent = logs.filter((c) => {
+    if (!isTimestampToday(c.timestamp, now)) return false;
+    return agentName
+      ? doesRecordMatchAgent(c.agentId, c.agentName, agentObj)
+      : c.agentId === agentId;
+  });
   return deduplicateSameDayCallLogs(todayForAgent);
 }
 
@@ -1087,9 +1291,19 @@ export function filterTodayDuplicateAttempts(
  * Returns all leads assigned to an agent that have an active scheduled follow-up
  * (today, upcoming future dates, or pending overdue callbacks), sorted chronologically.
  */
-export function getScheduledFollowUps(leads: Lead[], agentId: string): Lead[] {
+export function getScheduledFollowUps(
+  leads: Lead[],
+  agentId: string,
+  agentName?: string
+): Lead[] {
+  const agentObj = { id: agentId, name: agentName ?? '' };
   return leads
-    .filter((l) => l.assignedAgentId === agentId && l.status !== 'Done' && Boolean(l.followUpAt))
+    .filter((l) => {
+      const matchesAgent = agentName
+        ? doesRecordMatchAgent(l.assignedAgentId, l.assignedAgentName, agentObj)
+        : l.assignedAgentId === agentId;
+      return matchesAgent && l.status !== 'Done' && Boolean(l.followUpAt);
+    })
     .filter((l) => !Number.isNaN(new Date(l.followUpAt as string).getTime()))
     .sort(
       (a, b) =>
@@ -1104,7 +1318,8 @@ export function computeDashboardMetrics(
   leads: Lead[],
   callLogs: CallLog[],
   filter: DateRangeFilter,
-  now: Date = new Date()
+  now: Date = new Date(),
+  paidCustomers: PaidCustomer[] = []
 ) {
   const filteredLeads = leads.filter((l) =>
     isWithinDateRange(getLeadCollectedYmd(l) ?? l.createdAt, filter, now)
@@ -1117,12 +1332,16 @@ export function computeDashboardMetrics(
       isWithinDateRange(c.timestamp, { preset: 'today', startDate: '', endDate: '' }, now)
     )
   );
+  const filteredPaid = paidCustomers.filter((c) =>
+    isWithinDateRange(c.confirmedDate, filter, now)
+  );
 
-  const orderConfirmedCount = filteredLeads.filter((l) => l.status === 'Order Confirmed').length;
+  const reconciledOrders = reconcileConfirmedOrders(filteredLeads, filteredPaid);
+  const orderConfirmedCount = reconciledOrders.length;
   const interestedCount = filteredLeads.filter((l) => l.status === 'Interested').length;
   const totalLeads = filteredLeads.length;
   const conversionRate =
-    totalLeads > 0 ? Number(((orderConfirmedCount / totalLeads) * 100).toFixed(1)) : 0;
+    totalLeads > 0 ? safePercentage(orderConfirmedCount, totalLeads) : 0;
 
   return {
     totalLeads,
@@ -1142,25 +1361,36 @@ export function computeAgentPerformance(
   leads: Lead[],
   callLogs: CallLog[],
   filter: DateRangeFilter,
-  now: Date = new Date()
+  now: Date = new Date(),
+  paidCustomers: PaidCustomer[] = []
 ): AgentPerformanceMetric[] {
+  const knownAgentIds = new Set(agents.map((a) => a.id));
   const filteredLeads = leads.filter((l) =>
     isWithinDateRange(getLeadCollectedYmd(l) ?? l.createdAt, filter, now)
   );
   const filteredCalls = callLogs.filter((c) => isWithinDateRange(c.timestamp, filter, now));
+  const filteredPaid = paidCustomers.filter((c) =>
+    isWithinDateRange(c.confirmedDate, filter, now)
+  );
 
   return agents
     .map((agent) => {
-      const agentLeads = filteredLeads.filter((l) => l.assignedAgentId === agent.id);
-      const agentCalls = deduplicateSameDayCallLogs(
-        filteredCalls.filter((c) => c.agentId === agent.id)
+      const agentLeads = filteredLeads.filter((l) =>
+        doesRecordMatchAgent(l.assignedAgentId, l.assignedAgentName, agent, knownAgentIds)
       );
-      const orderConfirmed = agentLeads.filter((l) => l.status === 'Order Confirmed').length;
+      const agentCalls = deduplicateSameDayCallLogs(
+        filteredCalls.filter((c) =>
+          doesRecordMatchAgent(c.agentId, c.agentName, agent, knownAgentIds)
+        )
+      );
+      const agentPaid = filteredPaid.filter((c) =>
+        doesRecordMatchAgent(c.assignedAgentId, c.assignedAgentName, agent, knownAgentIds)
+      );
+      const orderConfirmed = reconcileConfirmedOrders(agentLeads, agentPaid).length;
       const interested = agentLeads.filter((l) => l.status === 'Interested').length;
       const conversions = orderConfirmed + interested;
-      const denominator = Math.max(agentCalls.length, agentLeads.length);
-      const successRate =
-        denominator > 0 ? Number(((conversions / denominator) * 100).toFixed(1)) : 0;
+      const denominator = Math.max(agentCalls.length, agentLeads.length, orderConfirmed);
+      const successRate = safePercentage(conversions, denominator);
 
       return {
         agentId: agent.id,
@@ -1186,13 +1416,16 @@ export function computeCollectorStats(
   now: Date = new Date()
 ): CollectorStat[] {
   const todayFilter: DateRangeFilter = { preset: 'today', startDate: '', endDate: '' };
+  const knownCollectorIds = new Set(collectors.map((c) => c.id));
   return collectors.map((collector) => {
-    const collectorLeads = leads.filter((l) => l.collectorId === collector.id);
+    const collectorLeads = leads.filter((l) =>
+      doesRecordMatchCollector(l.collectorId, l.collectorName, collector, knownCollectorIds)
+    );
     const todayCount = collectorLeads.filter((l) =>
       isWithinDateRange(getLeadCollectedYmd(l) ?? l.createdAt, todayFilter, now)
     ).length;
-    const duplicateBlockedCount = duplicateAttempts.filter(
-      (d) => d.collectorId === collector.id
+    const duplicateBlockedCount = duplicateAttempts.filter((d) =>
+      doesRecordMatchCollector(d.collectorId, d.collectorName, collector, knownCollectorIds)
     ).length;
 
     return {
@@ -1303,19 +1536,47 @@ export function generateLeadsCsv(leads: Lead[]): string {
   return [headers.join(','), ...rows].join('\n');
 }
 
+export function formatDateRangeLabel(
+  filter: DateRangeFilter,
+  now: Date = new Date()
+): string {
+  const todayYmd = getDhakaDateString(now);
+  switch (filter.preset) {
+    case 'today':
+      return todayYmd;
+    case 'week':
+      return `${addDaysToYmd(todayYmd, -6)} to ${todayYmd}`;
+    case 'month':
+      return `${todayYmd.slice(0, 7)}-01 to ${todayYmd}`;
+    case 'all':
+      return 'All Time';
+    case 'custom': {
+      const start = filter.startDate || '...';
+      const end = filter.endDate || todayYmd;
+      return `${start} to ${end}`;
+    }
+    default:
+      return todayYmd;
+  }
+}
+
 /**
- * Generates an Excel-compatible (UTF-8 BOM) Daily Report CSV containing that day's
- * total calls made by each agent (Tanjin, Kathy, Tania, Shanaz, Sizon),
- * total successful orders, and follow-ups, plus a TOTAL summary row.
+ * Generates an Excel-compatible (UTF-8 BOM) Report CSV containing calls made by each agent,
+ * total successful orders (reconciled with Paid Customers), interested count, and follow-ups,
+ * plus a TOTAL summary row. Defaults to Today when no DateRangeFilter is specified.
  */
 export function generateDailyReportCsv(
   agents: User[],
   leads: Lead[],
   callLogs: CallLog[],
-  reportDate: Date = new Date()
+  reportDate: Date = new Date(),
+  filter?: DateRangeFilter,
+  paidCustomers: PaidCustomer[] = []
 ): string {
-  const dateLabel = getDhakaDateString(reportDate);
-  const todayFilter: DateRangeFilter = { preset: 'today', startDate: '', endDate: '' };
+  const activeFilter: DateRangeFilter = filter ?? { preset: 'today', startDate: '', endDate: '' };
+  const dateLabel = formatDateRangeLabel(activeFilter, reportDate);
+  const isToday = activeFilter.preset === 'today';
+  const knownAgentIds = new Set(agents.map((a) => a.id));
 
   const escape = (val: string | number) => {
     const str = String(val);
@@ -1328,12 +1589,16 @@ export function generateDailyReportCsv(
   const headers = [
     'Report Date',
     'Agent Name',
-    'Calls Made Today',
+    isToday ? 'Calls Made Today' : 'Calls Made',
     'Successful Orders (Order Confirmed)',
     'Interested',
-    'Follow-ups Due Today',
+    isToday ? 'Follow-ups Due Today' : 'Follow-ups Scheduled',
     'Conversion Rate (%)',
   ];
+
+  const paidInRange = paidCustomers.filter((c) =>
+    isWithinDateRange(c.confirmedDate, activeFilter, reportDate)
+  );
 
   let totalCalls = 0;
   let totalOrders = 0;
@@ -1341,23 +1606,36 @@ export function generateDailyReportCsv(
   let totalFollowUps = 0;
 
   const agentRows = agents.map((agent) => {
-    const todaysCalls = deduplicateSameDayCallLogs(
+    const rangeCalls = deduplicateSameDayCallLogs(
       callLogs.filter(
-        (c) => c.agentId === agent.id && isWithinDateRange(c.timestamp, todayFilter, reportDate)
+        (c) =>
+          doesRecordMatchAgent(c.agentId, c.agentName, agent, knownAgentIds) &&
+          isWithinDateRange(c.timestamp, activeFilter, reportDate)
       )
     );
-    const successfulOrders = todaysCalls.filter((c) => c.newStatus === 'Order Confirmed').length;
-    const interested = todaysCalls.filter((c) => c.newStatus === 'Interested').length;
-    const followUpsDue = leads.filter(
-      (l) => l.assignedAgentId === agent.id && isFollowUpDueToday(l.followUpAt, reportDate)
+    const agentPaid = paidInRange.filter((c) =>
+      doesRecordMatchAgent(c.assignedAgentId, c.assignedAgentName, agent, knownAgentIds)
+    );
+    const confirmedFromCalls = rangeCalls.filter((c) => c.newStatus === 'Order Confirmed');
+    const successfulOrders = reconcileConfirmedOrdersFromCallsAndPaid(
+      confirmedFromCalls,
+      agentPaid
     ).length;
+    const interested = rangeCalls.filter((c) => c.newStatus === 'Interested').length;
+    const followUpsDue = leads.filter((l) => {
+      if (!doesRecordMatchAgent(l.assignedAgentId, l.assignedAgentName, agent, knownAgentIds)) {
+        return false;
+      }
+      if (isToday) {
+        return isFollowUpDueToday(l.followUpAt, reportDate);
+      }
+      return Boolean(l.followUpAt) && isWithinDateRange(l.followUpAt as string, activeFilter, reportDate);
+    }).length;
 
-    const conversionRate =
-      todaysCalls.length > 0
-        ? Number(((successfulOrders / todaysCalls.length) * 100).toFixed(1))
-        : 0;
+    const denominator = Math.max(rangeCalls.length, successfulOrders);
+    const conversionRate = safePercentage(successfulOrders, denominator);
 
-    totalCalls += todaysCalls.length;
+    totalCalls += rangeCalls.length;
     totalOrders += successfulOrders;
     totalInterested += interested;
     totalFollowUps += followUpsDue;
@@ -1365,7 +1643,7 @@ export function generateDailyReportCsv(
     return [
       dateLabel,
       agent.name,
-      todaysCalls.length,
+      rangeCalls.length,
       successfulOrders,
       interested,
       followUpsDue,
@@ -1375,8 +1653,7 @@ export function generateDailyReportCsv(
       .join(',');
   });
 
-  const overallRate =
-    totalCalls > 0 ? Number(((totalOrders / totalCalls) * 100).toFixed(1)) : 0;
+  const overallRate = safePercentage(totalOrders, Math.max(totalCalls, totalOrders));
 
   const totalRow = [
     dateLabel,
@@ -1669,18 +1946,33 @@ export function computeFinalDailySummary(
   leads: Lead[],
   callLogs: CallLog[],
   contentPosts: ContentPost[],
-  dateStr: string = getLocalDateString()
+  dateStr: string = getLocalDateString(),
+  paidCustomers: PaidCustomer[] = []
 ): FinalDailySummary {
+  const knownAgentIds = new Set(agents.map((a) => a.id));
+  const knownCollectorIds = new Set(collectors.map((c) => c.id));
   const dateLeads = leads.filter((l) => isLeadOnLocalDate(l, dateStr));
+  const datePaid = paidCustomers.filter((c) => parseDateToYmd(c.confirmedDate) === dateStr);
 
   const agentRows: FinalDailyAgentRow[] = agents.map((agent) => {
-    const agentDateLeads = dateLeads.filter((l) => l.assignedAgentId === agent.id);
+    const agentDateLeads = dateLeads.filter((l) =>
+      doesRecordMatchAgent(l.assignedAgentId, l.assignedAgentName, agent, knownAgentIds)
+    );
     const dateCalls = deduplicateSameDayCallLogs(
       callLogs.filter(
-        (c) => c.agentId === agent.id && isIsoOnLocalDate(c.timestamp, dateStr)
+        (c) =>
+          doesRecordMatchAgent(c.agentId, c.agentName, agent, knownAgentIds) &&
+          isIsoOnLocalDate(c.timestamp, dateStr)
       )
     );
-    const confirmedOnDate = dateCalls.filter((c) => c.newStatus === 'Order Confirmed').length;
+    const agentDatePaid = datePaid.filter((c) =>
+      doesRecordMatchAgent(c.assignedAgentId, c.assignedAgentName, agent, knownAgentIds)
+    );
+    const confirmedCalls = dateCalls.filter((c) => c.newStatus === 'Order Confirmed');
+    const confirmedOnDate = reconcileConfirmedOrdersFromCallsAndPaid(
+      confirmedCalls,
+      agentDatePaid
+    ).length;
     const interested = dateCalls.filter((c) => c.newStatus === 'Interested').length;
     const followUp = dateCalls.filter((c) => c.newStatus === 'Busy / Call Later').length;
     const noResponse = dateCalls.filter(
@@ -1733,7 +2025,9 @@ export function computeFinalDailySummary(
   );
 
   const collectorRows: FinalDailyCollectorRow[] = collectors.map((collector) => {
-    const allMine = leads.filter((l) => l.collectorId === collector.id);
+    const allMine = leads.filter((l) =>
+      doesRecordMatchCollector(l.collectorId, l.collectorName, collector, knownCollectorIds)
+    );
     const onDate = allMine.filter((l) => isLeadOnLocalDate(l, dateStr)).length;
     return {
       collectorId: collector.id,
@@ -2236,11 +2530,20 @@ export interface DueRenewalItem {
 export function getDueRenewalCustomers(
   customers: PaidCustomer[],
   now: Date = new Date(),
-  agentIdFilter?: string | null
+  agentIdFilter?: string | null,
+  agentNameFilter?: string | null
 ): DueRenewalItem[] {
   const items: DueRenewalItem[] = [];
+  const filterAgent = agentIdFilter
+    ? { id: agentIdFilter, name: agentNameFilter ?? '' }
+    : null;
   for (const customer of customers) {
-    if (agentIdFilter && customer.assignedAgentId !== agentIdFilter) continue;
+    if (filterAgent) {
+      const matched = agentNameFilter
+        ? doesRecordMatchAgent(customer.assignedAgentId, customer.assignedAgentName, filterAgent)
+        : customer.assignedAgentId === agentIdFilter;
+      if (!matched) continue;
+    }
     const daysRemaining = computeDaysRemaining(customer.renewalDate, now);
     const effectiveStatus = computeEffectiveRenewalStatus(customer, now);
     if (effectiveStatus !== 'Expired' && daysRemaining <= 2) {

@@ -2929,6 +2929,50 @@ describe('Kawsar_Posts_Log TikTok, Instagram, and Twitter links in sheetsSync an
     assert.equal(pulled.leads[0].assignedAgentName, 'Sakib');
     assert.ok(String(pulled.leads[0].followUpAt).includes('2026-11-'));
   });
+
+  it('mergeRemotePaidCustomers deduplicates matching phone core regardless of ID prefix (PC-MAN vs PC-)', () => {
+    const local: PaidCustomer[] = [
+      {
+        id: 'PC-MAN-LOCAL-1',
+        leadId: '',
+        customerName: 'Car',
+        phone: '01799887766',
+        assignedAgentId: 'agent-tanjin',
+        assignedAgentName: 'Tanjin',
+        confirmedDate: '2026-11-30',
+        renewalDate: '2026-12-30',
+        renewalStatus: 'Active',
+        lastRenewedAt: null,
+        packageName: '1-Month Standard',
+        notes: 'Added locally',
+        createdAt: '2026-11-30T08:00:00.000Z',
+        updatedAt: '2026-11-30T08:00:00.000Z',
+      },
+    ];
+
+    const merged = mergeRemotePaidCustomers(local, [
+      {
+        id: 'PC-REMOTE-99',
+        leadId: 'L-99',
+        customerName: 'Car',
+        phone: '+880 1799-887766',
+        assignedAgentName: 'Kathy',
+        confirmedDate: '2026-11-30',
+        renewalDate: '2026-12-30',
+        renewalStatus: 'Renewed',
+        packageName: '3-Month Package',
+        notes: 'Updated remotely',
+        updatedAt: '2026-11-30T10:00:00.000Z',
+      },
+    ]);
+
+    assert.equal(merged.length, 1);
+    assert.equal(merged[0].id, 'PC-MAN-LOCAL-1');
+    assert.equal(merged[0].assignedAgentName, 'Kathy');
+    assert.equal(merged[0].packageName, '3-Month Package');
+    assert.equal(merged[0].renewalStatus, 'Renewed');
+  });
 });
+
 
 

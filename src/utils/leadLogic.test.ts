@@ -24,6 +24,8 @@ import {
   sanitizePaidPackageName,
   deduplicateSameDayCallLogs,
   detectDeviceClockAhead,
+  doesRecordMatchAgent,
+  doesRecordMatchCollector,
   filterAdminDistributionLeads,
   filterAgentAssignedQueueLeads,
   filterAgentBootstrapLeads,
@@ -36,6 +38,7 @@ import {
   findDuplicateLead,
   findDuplicatePost,
   findExistingTodayCallLog,
+  formatDateRangeLabel,
   formatDateTime,
   formatShortDate,
   formatTime,
@@ -64,6 +67,8 @@ import {
   PAID_PACKAGE_PRESETS,
   parseCsvLeads,
   parseDateToYmd,
+  reconcileConfirmedOrders,
+  reconcileConfirmedOrdersFromCallsAndPaid,
   renewPaidCustomer,
   updateLeadDetails,
   updatePaidCustomerDetails,
@@ -2042,4 +2047,187 @@ test('filterAgentWorkspaceLeads, filterAgentBootstrapLeads, and filterAdminDistr
     ['L-CARRIED-TODAY', 'L-CARRIED-TOMORROW']
   );
 });
+
+test('doesRecordMatchAgent & doesRecordMatchCollector match exact IDs, synthetic IDs, and reject cross-matches of distinct active IDs', () => {
+  const knownAgents = new Set(['agent-tanjin', 'custom-agent-99']);
+  const tanjin = { id: 'agent-tanjin', name: 'Tanjin' };
+  const customAgent = { id: 'custom-agent-99', name: 'Tanjin' };
+
+  assert.equal(doesRecordMatchAgent('agent-tanjin', 'Old Name', tanjin, knownAgents), true);
+  assert.equal(doesRecordMatchAgent('a1', ' tanjin ', tanjin, knownAgents), true);
+  assert.equal(doesRecordMatchAgent('', 'Tanjin', customAgent, knownAgents), true);
+  // Different active non-synthetic ID should not cross-match even with same display name
+  assert.equal(doesRecordMatchAgent('custom-agent-99', 'Tanjin', tanjin, knownAgents), false);
+
+  const knownCollectors = new Set(['collector-farhan', 'custom-col-7']);
+  const farhan = { id: 'collector-farhan', name: 'Farhan' };
+  assert.equal(doesRecordMatchCollector('collector-farhan', '', farhan, knownCollectors), true);
+  assert.equal(doesRecordMatchCollector('legacy-c1', 'FARHAN', farhan, knownCollectors), true);
+  assert.equal(doesRecordMatchCollector('custom-col-7', 'Farhan', farhan, knownCollectors), false);
+});
+
+test('reconcileConfirmedOrders & Analytics/FinalDailySummary reconcile Paid Customers cleanly without double-counting or NaN', () => {
+  const now = new Date('2026-11-30T14:00:00+06:00');
+  const todayIso = new Date('2026-11-30T09:30:00+06:00').toISOString();
+  const prevDayIso = new Date('2026-11-28T09:30:00+06:00').toISOString();
+
+  // Empty dataset yields 0 across all KPIs, zero NaN
+  const emptyMetrics = computeDashboardMetrics([], [], { preset: 'today', startDate: '', endDate: '' }, now, []);
+  assert.equal(emptyMetrics.totalLeads, 0);
+  assert.equal(emptyMetrics.orderConfirmedCount, 0);
+  assert.equal(emptyMetrics.conversionRate, 0);
+  assert.equal(Number.isNaN(emptyMetrics.conversionRate), false);
+
+  const leadsPool: Lead[] = [
+    {
+      ...existingLeads[0],
+      id: 'L-TODAY-1',
+      customerName: 'Car',
+      phone: '01711000001',
+      assignedAgentId: 'agent-tanjin',
+      assignedAgentName: 'Tanjin',
+      status: 'Order Confirmed',
+      collectedDate: '2026-11-30',
+      createdAt: todayIso,
+      updatedAt: todayIso,
+    },
+    {
+      ...existingLeads[0],
+      id: 'L-CARRIED-1',
+      customerName: 'Workshop',
+      phone: '01711000002',
+      assignedAgentId: 'agent-kathy',
+      assignedAgentName: 'Kathy',
+      status: 'Order Confirmed',
+      collectedDate: '2026-11-28',
+      createdAt: prevDayIso,
+      updatedAt: todayIso,
+    },
+  ];
+
+  const callLogsPool: CallLog[] = [
+    {
+      id: 'CL-T1',
+      leadId: 'L-TODAY-1',
+      customerName: 'Car',
+      phone: '01711000001',
+      agentId: 'a1',
+      agentName: 'Tanjin',
+      previousStatus: 'Pending',
+      newStatus: 'Order Confirmed',
+      notes: 'Confirmed by Tanjin',
+      followUpAt: null,
+      timestamp: todayIso,
+    },
+    {
+      id: 'CL-CARRIED-K',
+      leadId: 'L-CARRIED-1',
+      customerName: 'Workshop',
+      phone: '01711000002',
+      agentId: 'agent-kathy',
+      agentName: 'Kathy',
+      previousStatus: 'Pending',
+      newStatus: 'Order Confirmed',
+      notes: 'Carried-over lead confirmed today',
+      followUpAt: null,
+      timestamp: todayIso,
+    },
+  ];
+
+  const paidPool: PaidCustomer[] = [
+    // Matches L-TODAY-1 -> must NOT double-count with L-TODAY-1 or CL-T1
+    {
+      id: 'PC-L-TODAY-1',
+      leadId: 'L-TODAY-1',
+      customerName: 'Car',
+      phone: '+8801711000001',
+      assignedAgentId: 'agent-tanjin',
+      assignedAgentName: 'Tanjin',
+      confirmedDate: '2026-11-30',
+      renewalDate: '2026-12-30',
+      renewalStatus: 'Active',
+      lastRenewedAt: null,
+      packageName: '1-Month Standard',
+      notes: '',
+      createdAt: todayIso,
+      updatedAt: todayIso,
+    },
+    // Matches L-CARRIED-1 -> counts under Today for Kathy (both in CallLog and PaidCustomer, deduped to 1)
+    {
+      id: 'PC-L-CARRIED-1',
+      leadId: 'L-CARRIED-1',
+      customerName: 'Workshop',
+      phone: '01711000002',
+      assignedAgentId: 'agent-kathy',
+      assignedAgentName: 'Kathy',
+      confirmedDate: '2026-11-30',
+      renewalDate: '2026-12-30',
+      renewalStatus: 'Active',
+      lastRenewedAt: null,
+      packageName: '1-Month Standard',
+      notes: '',
+      createdAt: todayIso,
+      updatedAt: todayIso,
+    },
+    // Manual Paid Customer added by Admin for Tanjin today (no Lead or CallLog)
+    {
+      id: 'PC-MAN-TODAY-9',
+      leadId: '',
+      customerName: 'Rent a Car',
+      phone: '01855998877',
+      assignedAgentId: 'a1',
+      assignedAgentName: 'Tanjin',
+      confirmedDate: '2026-11-30',
+      renewalDate: '2026-12-30',
+      renewalStatus: 'Active',
+      lastRenewedAt: null,
+      packageName: '1-Month Premium',
+      notes: 'Direct add',
+      createdAt: todayIso,
+      updatedAt: todayIso,
+    },
+  ];
+
+  // Direct reconciliation tests
+  assert.equal(reconcileConfirmedOrders([leadsPool[0]], [paidPool[0], paidPool[2]]).length, 2);
+  assert.equal(
+    reconcileConfirmedOrdersFromCallsAndPaid([callLogsPool[0]], [paidPool[0], paidPool[2]]).length,
+    2
+  );
+
+  const todayFilter = { preset: 'today' as const, startDate: '', endDate: '' };
+  const todayMetrics = computeDashboardMetrics(leadsPool, callLogsPool, todayFilter, now, paidPool);
+  assert.equal(todayMetrics.totalLeads, 1); // L-TODAY-1
+  assert.equal(todayMetrics.callsMadeToday, 2);
+  // Paid orders confirmed today = PC-L-TODAY-1 + PC-L-CARRIED-1 + PC-MAN-TODAY-9 = 3
+  assert.equal(todayMetrics.orderConfirmedCount, 3);
+  assert.equal(Number.isNaN(todayMetrics.conversionRate), false);
+
+  const perfToday = computeAgentPerformance(mockAgents, leadsPool, callLogsPool, todayFilter, now, paidPool);
+  const tanjinToday = perfToday.find((p) => p.agentName === 'Tanjin');
+  const kathyToday = perfToday.find((p) => p.agentName === 'Kathy');
+  assert.equal(tanjinToday?.orderConfirmed, 2); // L-TODAY-1 + PC-MAN-TODAY-9
+  assert.equal(kathyToday?.orderConfirmed, 1); // PC-L-CARRIED-1
+
+  const summary = computeFinalDailySummary(
+    mockAgents,
+    [],
+    leadsPool,
+    callLogsPool,
+    [],
+    '2026-11-30',
+    paidPool
+  );
+  assert.equal(summary.agentTotals.callsMade, 2);
+  assert.equal(summary.agentTotals.orderConfirmed, 3);
+  assert.equal(summary.agents.find((a) => a.agentName === 'Tanjin')?.orderConfirmed, 2);
+  assert.equal(summary.agents.find((a) => a.agentName === 'Kathy')?.orderConfirmed, 1);
+
+  assert.equal(formatDateRangeLabel(todayFilter, now), '2026-11-30');
+  const csv = generateDailyReportCsv(mockAgents, leadsPool, callLogsPool, now, todayFilter, paidPool);
+  assert.ok(csv.includes('2026-11-30,Tanjin,1,2,0,0,100%'));
+  assert.ok(csv.includes('2026-11-30,Kathy,1,1,0,0,100%'));
+  assert.ok(csv.includes('2026-11-30,TOTAL,2,3,0,0,100%'));
+});
+
 
