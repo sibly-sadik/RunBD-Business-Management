@@ -173,7 +173,7 @@ export function AdminDashboardView({
           <button
             type="button"
             onClick={handleDownloadDailyReport}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="app-btn-primary px-4 py-2 text-xs whitespace-nowrap shrink-0"
           >
             <Download className="w-4 h-4 shrink-0" />
             <span>Download Daily Report (CSV/Excel)</span>
@@ -182,14 +182,14 @@ export function AdminDashboardView({
           <div
             role="group"
             aria-label="Date range filter"
-            className="inline-flex flex-wrap p-1 rounded-lg bg-slate-200/70 dark:bg-slate-900 border border-slate-200 dark:border-slate-800"
+            className="inline-flex flex-wrap p-1 rounded-lg bg-slate-200/75 dark:bg-slate-900 border border-slate-200 dark:border-slate-800"
           >
             {presets.map((p) => (
               <button
                 key={p.id}
                 type="button"
                 onClick={() => setDateFilter((prev) => ({ ...prev, preset: p.id }))}
-                className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50 whitespace-nowrap cursor-pointer ${
                   dateFilter.preset === p.id
                     ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
@@ -209,7 +209,7 @@ export function AdminDashboardView({
                 onChange={(e) =>
                   setDateFilter((prev) => ({ ...prev, startDate: e.target.value }))
                 }
-                className="px-2.5 py-1.5 text-xs font-mono rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100"
+                className="px-2.5 py-1.5 text-xs font-mono rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 focus-visible:border-emerald-500"
               />
               <span className="text-xs text-slate-400">to</span>
               <input
@@ -219,7 +219,7 @@ export function AdminDashboardView({
                 onChange={(e) =>
                   setDateFilter((prev) => ({ ...prev, endDate: e.target.value }))
                 }
-                className="px-2.5 py-1.5 text-xs font-mono rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100"
+                className="px-2.5 py-1.5 text-xs font-mono rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 focus-visible:border-emerald-500"
               />
             </div>
           )}
@@ -237,7 +237,7 @@ export function AdminDashboardView({
           role="tab"
           aria-selected={selectedAgentTab === 'overview'}
           onClick={() => setSelectedAgentTab('overview')}
-          className={`px-4 py-2.5 text-xs font-semibold rounded-t-lg border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+          className={`px-4 py-2.5 text-xs font-semibold rounded-t-lg border-b-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50 whitespace-nowrap shrink-0 cursor-pointer ${
             selectedAgentTab === 'overview'
               ? 'border-emerald-500 text-emerald-700 dark:text-emerald-400 bg-emerald-500/8'
               : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/50'
@@ -256,7 +256,7 @@ export function AdminDashboardView({
               role="tab"
               aria-selected={isSelected}
               onClick={() => setSelectedAgentTab(agent.id)}
-              className={`inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold rounded-t-lg border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold rounded-t-lg border-b-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50 whitespace-nowrap shrink-0 cursor-pointer ${
                 isSelected
                   ? 'border-emerald-500 text-emerald-700 dark:text-emerald-400 bg-emerald-500/8'
                   : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/50'
@@ -283,14 +283,16 @@ export function AdminDashboardView({
 
       {/* KPI Overview Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <div className="glass-panel rounded-2xl p-5">
-          <div className="flex items-center justify-between">
+        <div className="app-kpi-card rounded-2xl">
+          <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
               Total Leads Collected
             </span>
-            <Database className="w-4 h-4 text-slate-400" />
+            <span className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 flex items-center justify-center shrink-0">
+              <Database className="w-4 h-4" />
+            </span>
           </div>
-          <p className="mt-2.5 text-3xl font-bold font-mono tabular-nums text-slate-900 dark:text-white">
+          <p className="mt-2 text-3xl font-bold font-mono tabular-nums text-slate-900 dark:text-white">
             {metrics.totalLeads}
           </p>
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
@@ -298,14 +300,16 @@ export function AdminDashboardView({
           </p>
         </div>
 
-        <div className="glass-panel rounded-2xl p-5">
-          <div className="flex items-center justify-between">
+        <div className="app-kpi-card rounded-2xl">
+          <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
               Total Calls Made Today
             </span>
-            <PhoneCall className="w-4 h-4 text-sky-500" />
+            <span className="w-8 h-8 rounded-lg bg-sky-500/12 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
+              <PhoneCall className="w-4 h-4" />
+            </span>
           </div>
-          <p className="mt-2.5 text-3xl font-bold font-mono tabular-nums text-sky-600 dark:text-sky-400">
+          <p className="mt-2 text-3xl font-bold font-mono tabular-nums text-sky-600 dark:text-sky-400">
             {metrics.callsMadeToday}
           </p>
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
@@ -313,14 +317,16 @@ export function AdminDashboardView({
           </p>
         </div>
 
-        <div className="glass-panel rounded-2xl p-5">
-          <div className="flex items-center justify-between">
+        <div className="app-kpi-card rounded-2xl">
+          <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
               Order Confirmed Count
             </span>
-            <CheckCircle2 className="w-4 h-4 text-emerald-500" />
+            <span className="w-8 h-8 rounded-lg bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+              <CheckCircle2 className="w-4 h-4" />
+            </span>
           </div>
-          <p className="mt-2.5 text-3xl font-bold font-mono tabular-nums text-emerald-600 dark:text-emerald-400">
+          <p className="mt-2 text-3xl font-bold font-mono tabular-nums text-emerald-600 dark:text-emerald-400">
             {metrics.orderConfirmedCount}
           </p>
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
@@ -328,14 +334,16 @@ export function AdminDashboardView({
           </p>
         </div>
 
-        <div className="glass-panel rounded-2xl p-5">
-          <div className="flex items-center justify-between">
+        <div className="app-kpi-card rounded-2xl">
+          <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
               Conversion Rate
             </span>
-            <TrendingUp className="w-4 h-4 text-emerald-500" />
+            <span className="w-8 h-8 rounded-lg bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+              <TrendingUp className="w-4 h-4" />
+            </span>
           </div>
-          <p className="mt-2.5 text-3xl font-bold font-mono tabular-nums text-slate-900 dark:text-white">
+          <p className="mt-2 text-3xl font-bold font-mono tabular-nums text-slate-900 dark:text-white">
             {metrics.conversionRate}%
           </p>
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
@@ -498,7 +506,7 @@ export function AdminDashboardView({
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-sm">
               <thead>
-                <tr className="bg-slate-50 dark:bg-slate-900/60 text-xs text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
+                <tr className="app-table-head">
                   <th className="py-3 px-4 font-semibold">Rank</th>
                   <th className="py-3 px-4 font-semibold">Agent</th>
                   <th className="py-3 px-4 font-semibold text-right">Assigned</th>
@@ -555,7 +563,7 @@ export function AdminDashboardView({
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-sm">
               <thead>
-                <tr className="bg-slate-50 dark:bg-slate-900/60 text-xs text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
+                <tr className="app-table-head">
                   <th className="py-3 px-4 font-semibold">Collector</th>
                   <th className="py-3 px-4 font-semibold text-right">Today</th>
                   <th className="py-3 px-4 font-semibold text-right">Total Valid</th>
@@ -568,16 +576,16 @@ export function AdminDashboardView({
                     key={stat.collectorId}
                     className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors"
                   >
-                    <td className="py-3.5 px-4 font-medium text-slate-900 dark:text-slate-100">
+                    <td className="py-3 px-4 font-medium text-slate-900 dark:text-slate-100">
                       {stat.collectorName}
                     </td>
-                    <td className="py-3.5 px-4 text-right font-mono text-xs tabular-nums text-emerald-600 dark:text-emerald-400 font-semibold">
+                    <td className="py-3 px-4 text-right font-mono text-xs tabular-nums text-emerald-600 dark:text-emerald-400 font-semibold">
                       +{stat.todayCount}
                     </td>
-                    <td className="py-3.5 px-4 text-right font-mono text-xs tabular-nums text-slate-900 dark:text-slate-100 font-semibold">
+                    <td className="py-3 px-4 text-right font-mono text-xs tabular-nums text-slate-900 dark:text-slate-100 font-semibold">
                       {stat.totalCount}
                     </td>
-                    <td className="py-3.5 px-4 text-right font-mono text-xs tabular-nums text-amber-600 dark:text-amber-400">
+                    <td className="py-3 px-4 text-right font-mono text-xs tabular-nums text-amber-600 dark:text-amber-400">
                       {stat.duplicateBlockedCount}
                     </td>
                   </tr>

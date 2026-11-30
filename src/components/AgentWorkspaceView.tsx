@@ -241,10 +241,10 @@ export function AgentWorkspaceView({
             data-testid="mobile-today-calls-btn"
             data-pulsing={isHeaderTodayPulsing ? 'true' : 'false'}
             onClick={onOpenTodayCalls}
-            className={`relative inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border text-xs font-semibold transition-colors self-start sm:self-auto cursor-pointer whitespace-nowrap ${
+            className={`relative inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border text-xs font-semibold transition-colors self-start sm:self-auto cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60 ${
               isHeaderTodayPulsing
                 ? 'runbd-tab-land-pulse border-emerald-500/60 bg-emerald-500/15 text-emerald-800 dark:text-emerald-200'
-                : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
+                : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
             }`}
           >
             <PhoneCall className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
@@ -264,7 +264,7 @@ export function AgentWorkspaceView({
 
       {/* Personal Today-Only KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="glass-panel rounded-xl p-4">
+        <div className="app-kpi-card p-4">
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Assigned Leads</p>
           <p
             data-testid="agent-assigned-counter"
@@ -273,7 +273,7 @@ export function AgentWorkspaceView({
             {myLeads.length}
           </p>
         </div>
-        <div className="glass-panel rounded-xl p-4">
+        <div className="app-kpi-card p-4">
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Calls Made</p>
           <p
             data-testid="agent-calls-counter"
@@ -282,7 +282,7 @@ export function AgentWorkspaceView({
             {myCallsToday}
           </p>
         </div>
-        <div className="glass-panel rounded-xl p-4">
+        <div className="app-kpi-card p-4">
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Confirmed Orders</p>
           <p
             data-testid="agent-confirmed-counter"
@@ -291,7 +291,7 @@ export function AgentWorkspaceView({
             {confirmedCount}
           </p>
         </div>
-        <div className="glass-panel rounded-xl p-4">
+        <div className="app-kpi-card p-4">
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
             Pending / Follow-up
           </p>
@@ -352,7 +352,7 @@ export function AgentWorkspaceView({
               return (
               <div
                 key={lead.id}
-                className="rounded-xl p-4 bg-slate-50/90 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 flex flex-col justify-between gap-3"
+                className="rounded-xl p-4 bg-slate-50/85 dark:bg-slate-950/55 border border-slate-200/75 dark:border-slate-800/80 flex flex-col justify-between gap-3 transition-colors hover:border-slate-300/80 dark:hover:border-slate-700/80"
               >
                 <div>
                   <div className="flex items-start justify-between gap-2">
@@ -414,10 +414,10 @@ export function AgentWorkspaceView({
                   )}
                 </div>
 
-                <div className="flex items-center gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+                <div className="flex items-center gap-2 pt-2 border-t border-slate-200/80 dark:border-slate-800/80">
                   <a
                     href={buildTelUrl(lead.phone)}
-                    className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition-colors whitespace-nowrap"
+                    className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60"
                   >
                     <PhoneCall className="w-3.5 h-3.5" />
                     <span>Call</span>
@@ -426,7 +426,7 @@ export function AgentWorkspaceView({
                     type="button"
                     onClick={() => openWhatsAppChat(lead.phone)}
                     aria-label={`WhatsApp ${lead.customerName}`}
-                    className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-900 dark:text-slate-100 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
+                    className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg bg-slate-200/90 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-900 dark:text-slate-100 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50"
                   >
                     <MessageCircle className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                     <span>WhatsApp</span>
@@ -434,7 +434,7 @@ export function AgentWorkspaceView({
                   <button
                     type="button"
                     onClick={() => openCallModal(lead)}
-                    className="py-2 px-3 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors whitespace-nowrap cursor-pointer"
+                    className="py-2 px-3 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50"
                   >
                     Log
                   </button>
@@ -452,7 +452,7 @@ export function AgentWorkspaceView({
           type="button"
           onClick={() => setScriptOpen((prev) => !prev)}
           aria-expanded={scriptOpen}
-          className="w-full px-5 py-3.5 flex items-center justify-between text-left hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
+          className="w-full px-5 py-3.5 flex items-center justify-between text-left hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-500/50"
         >
           <div className="flex items-center gap-2.5">
             <ClipboardList className="w-4 h-4 text-emerald-500" />
@@ -477,13 +477,13 @@ export function AgentWorkspaceView({
               rows={7}
               value={scriptDraft}
               onChange={(e) => setScriptDraft(e.target.value)}
-              className="w-full p-3.5 rounded-xl text-sm leading-relaxed bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
+              className="w-full p-3.5 rounded-xl text-sm leading-relaxed bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-slate-800 dark:text-slate-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 focus-visible:border-emerald-500"
             />
             <div className="flex justify-end">
               <button
                 type="button"
                 onClick={handleSaveScript}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition-colors cursor-pointer"
+                className="app-btn-primary px-4 py-2 text-xs"
               >
                 <Save className="w-3.5 h-3.5" />
                 <span>Save Script</span>
@@ -524,7 +524,7 @@ export function AgentWorkspaceView({
                 placeholder="Search name or phone..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full sm:w-56 pl-9 pr-3 py-2 text-xs rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
+                className="w-full sm:w-56 pl-9 pr-3 py-2 text-xs rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 focus-visible:border-emerald-500"
               />
             </div>
 
@@ -532,7 +532,7 @@ export function AgentWorkspaceView({
               aria-label="Filter leads by status"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value as CallStatus | 'ALL')}
-              className="px-3 py-2 text-xs rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
+              className="px-3 py-2 text-xs rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-slate-900 dark:text-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 focus-visible:border-emerald-500 cursor-pointer"
             >
               <option value="ALL">All Statuses</option>
               {CALL_STATUSES.map((st) => (
@@ -556,7 +556,7 @@ export function AgentWorkspaceView({
             <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left border-collapse text-sm">
                 <thead>
-                  <tr className="bg-slate-50 dark:bg-slate-900/60 text-xs text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
+                  <tr className="app-table-head">
                     <th className="py-3 px-4 font-semibold">Customer</th>
                     <th className="py-3 px-4 font-semibold">Phone & Quick Contact</th>
                     <th className="py-3 px-4 font-semibold">Added Date</th>
@@ -619,7 +619,7 @@ export function AgentWorkspaceView({
                           <a
                             href={buildTelUrl(lead.phone)}
                             aria-label={`Call ${lead.customerName}`}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium transition-colors whitespace-nowrap"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60"
                           >
                             <PhoneCall className="w-3 h-3" />
                             <span>Call</span>
@@ -628,7 +628,7 @@ export function AgentWorkspaceView({
                             type="button"
                             onClick={() => openWhatsAppChat(lead.phone)}
                             aria-label={`WhatsApp ${lead.customerName}`}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-200/80 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-200/80 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50"
                           >
                             <MessageCircle className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
                             <span>WhatsApp</span>
@@ -654,7 +654,7 @@ export function AgentWorkspaceView({
                               onClick={() => handleQuickDone(lead)}
                               aria-label={`Mark ${lead.customerName} as Done`}
                               data-testid={`quick-done-btn-${lead.id}`}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60"
                             >
                               <Check className="w-3.5 h-3.5" />
                               <span>Done</span>
@@ -663,7 +663,7 @@ export function AgentWorkspaceView({
                           <button
                             type="button"
                             onClick={() => openCallModal(lead)}
-                            className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 hover:border-emerald-500 hover:text-emerald-600 dark:hover:text-emerald-400 text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors whitespace-nowrap cursor-pointer"
+                            className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 hover:border-emerald-500 hover:text-emerald-600 dark:hover:text-emerald-400 text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50"
                           >
                             Log Call
                           </button>
@@ -783,9 +783,9 @@ export function AgentWorkspaceView({
           role="dialog"
           aria-modal="true"
           aria-labelledby="log-call-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs"
+          className="app-modal-backdrop"
         >
-          <div className="w-full max-w-lg rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden">
+          <div className="app-modal-panel max-w-lg">
             <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
               <div>
                 <h3
@@ -802,7 +802,7 @@ export function AgentWorkspaceView({
                 type="button"
                 onClick={() => setActiveLead(null)}
                 aria-label="Close call logging modal"
-                className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -919,13 +919,13 @@ export function AgentWorkspaceView({
                 <button
                   type="button"
                   onClick={() => setActiveLead(null)}
-                  className="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                  className="app-btn-secondary px-4 py-2 text-xs"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition-colors cursor-pointer"
+                  className="app-btn-primary px-5 py-2 text-xs"
                 >
                   Save Call Log
                 </button>

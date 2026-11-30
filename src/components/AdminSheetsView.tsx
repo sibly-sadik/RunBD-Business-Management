@@ -280,9 +280,13 @@ export function AdminSheetsView({
               type="button"
               disabled={pulling || testing || clearingCache || !urlInput.trim()}
               onClick={handlePull}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 disabled:opacity-50 text-emerald-700 dark:text-emerald-300 text-xs font-semibold transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 disabled:opacity-50 text-emerald-700 dark:text-emerald-300 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50 transition-colors cursor-pointer"
             >
-              <DownloadCloud className={`w-3.5 h-3.5 ${pulling ? 'animate-pulse' : ''}`} />
+              {pulling ? (
+                <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <DownloadCloud className="w-3.5 h-3.5" />
+              )}
               <span>{pulling ? 'Syncing...' : 'Pull Today + Paid Customers'}</span>
             </button>
 
@@ -661,9 +665,9 @@ export function AdminSheetsView({
           role="dialog"
           aria-modal="true"
           aria-labelledby="code-gs-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-xs"
+          className="app-modal-backdrop"
         >
-          <div className="w-full max-w-3xl max-h-[85vh] flex flex-col rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden">
+          <div className="app-modal-panel max-w-3xl max-h-[85vh] flex flex-col">
             <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-4 shrink-0">
               <div>
                 <h3
@@ -711,9 +715,9 @@ export function AdminSheetsView({
           role="dialog"
           aria-modal="true"
           aria-labelledby="supabase-sql-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-xs"
+          className="app-modal-backdrop"
         >
-          <div className="w-full max-w-3xl max-h-[85vh] flex flex-col rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden">
+          <div className="app-modal-panel max-w-3xl max-h-[85vh] flex flex-col">
             <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-4 shrink-0">
               <div>
                 <h3

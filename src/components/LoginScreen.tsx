@@ -107,7 +107,7 @@ export function LoginScreen({
               onClick={onLockGatekeeper}
               data-testid="lock-gatekeeper-btn"
               aria-label="Lock Gatekeeper"
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50 transition-colors cursor-pointer whitespace-nowrap"
             >
               <Lock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
               <span>Lock Gatekeeper</span>
@@ -117,7 +117,7 @@ export function LoginScreen({
             type="button"
             onClick={onToggleTheme}
             aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
-            className="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50 transition-colors cursor-pointer whitespace-nowrap"
           >
             {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             <span>{theme === 'dark' ? 'Light Mode' : 'Dark Mode'}</span>
@@ -183,7 +183,7 @@ export function LoginScreen({
                       type="button"
                       onClick={() => setShowPassword((prev) => !prev)}
                       aria-label={showPassword ? 'Hide password' : 'Show password'}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-md text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50 cursor-pointer"
                     >
                       {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
@@ -202,7 +202,7 @@ export function LoginScreen({
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white text-sm font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-emerald-500/50 cursor-pointer"
+                  className="app-btn-primary w-full py-2.5 px-4 text-sm"
                 >
                   <span>{submitting ? 'Signing In...' : 'Sign In'}</span>
                   <ArrowRight className="w-4 h-4" />
@@ -244,7 +244,7 @@ export function LoginScreen({
                         key={user.id}
                         type="button"
                         onClick={() => handleSelectUsername(user.email)}
-                        className="w-full text-left flex items-center justify-between gap-3 p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 hover:border-emerald-500/60 hover:bg-emerald-50/40 dark:hover:bg-emerald-500/10 transition-colors cursor-pointer"
+                        className="w-full text-left flex items-center justify-between gap-3 p-3 rounded-xl border border-slate-200/90 dark:border-slate-800 bg-slate-50/75 dark:bg-slate-950/60 hover:border-emerald-500/60 hover:bg-emerald-50/50 dark:hover:bg-emerald-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50 transition-colors cursor-pointer"
                       >
                         <div className="flex items-center gap-3 min-w-0">
                           <div className="w-9 h-9 rounded-lg bg-emerald-600/15 text-emerald-700 dark:text-emerald-300 font-semibold text-xs flex items-center justify-center shrink-0">
@@ -279,7 +279,7 @@ export function LoginScreen({
                         key={user.id}
                         type="button"
                         onClick={() => handleSelectUsername(user.email)}
-                        className="text-left flex items-center gap-2.5 p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 hover:border-sky-500/60 hover:bg-sky-50/40 dark:hover:bg-sky-500/10 transition-colors cursor-pointer"
+                        className="text-left flex items-center gap-2.5 p-3 rounded-xl border border-slate-200/90 dark:border-slate-800 bg-slate-50/75 dark:bg-slate-950/60 hover:border-sky-500/60 hover:bg-sky-50/50 dark:hover:bg-sky-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/50 transition-colors cursor-pointer"
                       >
                         <div className="w-8 h-8 rounded-lg bg-sky-600/15 text-sky-700 dark:text-sky-300 font-semibold text-xs flex items-center justify-center shrink-0">
                           {user.avatarInitials}
@@ -312,7 +312,7 @@ export function LoginScreen({
                           key={user.id}
                           type="button"
                           onClick={() => handleSelectUsername(user.email)}
-                          className="w-full text-left flex items-center justify-between gap-3 p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 hover:border-amber-500/60 hover:bg-amber-50/40 dark:hover:bg-amber-500/10 transition-colors cursor-pointer"
+                          className="w-full text-left flex items-center justify-between gap-3 p-3 rounded-xl border border-slate-200/90 dark:border-slate-800 bg-slate-50/75 dark:bg-slate-950/60 hover:border-amber-500/60 hover:bg-amber-50/50 dark:hover:bg-amber-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/50 transition-colors cursor-pointer"
                         >
                           <div className="flex items-center gap-3 min-w-0">
                             <div className="w-8 h-8 rounded-lg bg-amber-500/15 text-amber-700 dark:text-amber-300 font-semibold text-xs flex items-center justify-center shrink-0">
@@ -349,7 +349,7 @@ export function LoginScreen({
                           key={user.id}
                           type="button"
                           onClick={() => handleSelectUsername(user.email)}
-                          className="w-full text-left flex items-center justify-between gap-3 p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 hover:border-violet-500/60 hover:bg-violet-50/40 dark:hover:bg-violet-500/10 transition-colors cursor-pointer"
+                          className="w-full text-left flex items-center justify-between gap-3 p-3 rounded-xl border border-slate-200/90 dark:border-slate-800 bg-slate-50/75 dark:bg-slate-950/60 hover:border-violet-500/60 hover:bg-violet-50/50 dark:hover:bg-violet-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/50 transition-colors cursor-pointer"
                         >
                           <div className="flex items-center gap-3 min-w-0">
                             <div className="w-8 h-8 rounded-lg bg-violet-500/15 text-violet-700 dark:text-violet-300 font-semibold text-xs flex items-center justify-center shrink-0">

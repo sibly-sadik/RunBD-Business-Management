@@ -395,7 +395,7 @@ export function PaidCustomersView({
               type="button"
               data-testid="open-add-paid-modal-btn"
               onClick={openAddModal}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-slate-900 dark:bg-sky-600 hover:bg-slate-800 dark:hover:bg-sky-500 text-white text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-slate-900 dark:bg-sky-600 hover:bg-slate-800 dark:hover:bg-sky-500 text-white text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/60"
             >
               <Plus className="w-4 h-4" />
               <span>Add Paid Customer</span>
@@ -405,7 +405,7 @@ export function PaidCustomersView({
             type="button"
             onClick={handleDownloadCsv}
             disabled={filteredItems.length === 0}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
+            className="app-btn-primary px-4 py-2.5 text-xs whitespace-nowrap"
           >
             <Download className="w-4 h-4" />
             <span>Export Paid Customers CSV</span>
@@ -415,7 +415,7 @@ export function PaidCustomersView({
 
       {/* KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <div className="glass-panel rounded-xl p-3.5 sm:p-4">
+        <div className="app-kpi-card p-3.5 sm:p-4">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
               Total Paid Customers
@@ -430,7 +430,7 @@ export function PaidCustomersView({
           </p>
         </div>
 
-        <div className="glass-panel rounded-xl p-3.5 sm:p-4">
+        <div className="app-kpi-card p-3.5 sm:p-4">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
               Active Subscriptions
@@ -445,7 +445,7 @@ export function PaidCustomersView({
           </p>
         </div>
 
-        <div className="glass-panel rounded-xl p-3.5 sm:p-4 border-amber-300/60 dark:border-amber-500/30">
+        <div className="app-kpi-card p-3.5 sm:p-4 border-amber-300/60 dark:border-amber-500/30">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-amber-700 dark:text-amber-300">
               Due Within 2 Days
@@ -460,7 +460,7 @@ export function PaidCustomersView({
           </p>
         </div>
 
-        <div className="glass-panel rounded-xl p-3.5 sm:p-4">
+        <div className="app-kpi-card p-3.5 sm:p-4">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
               Renewed / Expired
@@ -490,7 +490,7 @@ export function PaidCustomersView({
               placeholder="Search customer, phone, package, or agent..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-full pl-9 pr-3 py-2 text-xs rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
+              className="w-full pl-9 pr-3 py-2 text-xs rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 focus-visible:border-emerald-500"
             />
           </div>
 
@@ -500,7 +500,7 @@ export function PaidCustomersView({
                 aria-label="Filter paid customers by agent"
                 value={agentFilter}
                 onChange={(e) => setAgentFilter(e.target.value)}
-                className="px-3 py-2 text-xs rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-slate-900 dark:text-slate-100"
+                className="px-3 py-2 text-xs rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-slate-900 dark:text-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 focus-visible:border-emerald-500 cursor-pointer"
               >
                 <option value="ALL">All Agents</option>
                 <option value="UNASSIGNED">Unassigned</option>
@@ -516,7 +516,7 @@ export function PaidCustomersView({
               aria-label="Filter paid customers by renewal status"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value as FilterMode)}
-              className="px-3 py-2 text-xs rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-slate-900 dark:text-slate-100"
+              className="px-3 py-2 text-xs rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-slate-900 dark:text-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 focus-visible:border-emerald-500 cursor-pointer"
             >
               <option value="ALL">All Statuses</option>
               <option value="DUE_SOON">Due Within 2 Days</option>
@@ -545,16 +545,16 @@ export function PaidCustomersView({
             <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs sm:text-sm">
                 <thead>
-                  <tr className="bg-slate-50 dark:bg-slate-900/60 text-[11px] text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
-                    <th className="py-2.5 px-2 font-semibold">Customer</th>
-                    <th className="py-2.5 px-1.5 font-semibold">Phone</th>
-                    <th className="py-2.5 px-1.5 font-semibold">Agent</th>
-                    <th className="py-2.5 px-1.5 font-semibold">Package</th>
-                    <th className="py-2.5 px-1.5 font-semibold whitespace-nowrap">Renewal / Conf.</th>
-                    <th className="py-2.5 px-1.5 font-semibold whitespace-nowrap">Days Left</th>
-                    <th className="py-2.5 px-1.5 font-semibold whitespace-nowrap">Status</th>
+                  <tr className="app-table-head text-[11px]">
+                    <th className="py-3 px-3 font-semibold">Customer</th>
+                    <th className="py-3 px-2.5 font-semibold">Phone</th>
+                    <th className="py-3 px-2.5 font-semibold">Agent</th>
+                    <th className="py-3 px-2.5 font-semibold">Package</th>
+                    <th className="py-3 px-2.5 font-semibold whitespace-nowrap">Renewal / Conf.</th>
+                    <th className="py-3 px-2.5 font-semibold whitespace-nowrap">Days Left</th>
+                    <th className="py-3 px-2.5 font-semibold whitespace-nowrap">Status</th>
                     {isAdmin && (
-                      <th className="py-2.5 px-2 font-semibold text-right">Action</th>
+                      <th className="py-3 px-3 font-semibold text-right">Action</th>
                     )}
                   </tr>
                 </thead>
@@ -571,7 +571,7 @@ export function PaidCustomersView({
                             : 'hover:bg-slate-50/80 dark:hover:bg-slate-800/40'
                         }`}
                       >
-                        <td className="py-2.5 px-2 max-w-[135px]">
+                        <td className="py-3 px-3 max-w-[140px]">
                           <div className="font-semibold text-xs text-slate-900 dark:text-slate-100 leading-snug truncate">
                             {customer.customerName}
                           </div>
@@ -581,8 +581,8 @@ export function PaidCustomersView({
                             </p>
                           )}
                         </td>
-                        <td className="py-2.5 px-1.5">
-                          <div className="flex items-center gap-0.5">
+                        <td className="py-3 px-2.5">
+                          <div className="flex items-center gap-1">
                             <span className="font-mono text-xs tabular-nums text-slate-700 dark:text-slate-300 whitespace-nowrap">
                               {formatBdPhoneDisplay(customer.phone)}
                             </span>
@@ -594,7 +594,7 @@ export function PaidCustomersView({
                             <a
                               href={buildTelUrl(customer.phone)}
                               aria-label={`Call ${customer.customerName}`}
-                              className="p-1 rounded bg-emerald-600/15 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-600 hover:text-white transition-colors"
+                              className="p-1 rounded bg-emerald-600/15 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-600 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60"
                             >
                               <PhoneCall className="w-3 h-3" />
                             </a>
@@ -602,22 +602,22 @@ export function PaidCustomersView({
                               type="button"
                               onClick={() => openWhatsAppChat(customer.phone)}
                               aria-label={`WhatsApp ${customer.customerName}`}
-                              className="p-1 rounded bg-slate-200/80 dark:bg-slate-800 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-600 hover:text-white transition-colors cursor-pointer"
+                              className="p-1 rounded bg-slate-200/80 dark:bg-slate-800 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-600 hover:text-white transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50"
                             >
                               <MessageCircle className="w-3 h-3" />
                             </button>
                           </div>
                         </td>
-                        <td className="py-2.5 px-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                        <td className="py-3 px-2.5 text-xs font-medium text-slate-700 dark:text-slate-300 whitespace-nowrap">
                           {customer.assignedAgentName ?? 'Unassigned'}
                         </td>
-                        <td className="py-2.5 px-1.5">
+                        <td className="py-3 px-2.5">
                           <PackageBadge
                             packageName={customer.packageName}
                             testId={`paid-package-${customer.id}`}
                           />
                         </td>
-                        <td className="py-2.5 px-1.5 font-mono text-[11px] tabular-nums whitespace-nowrap">
+                        <td className="py-3 px-2.5 font-mono text-[11px] tabular-nums whitespace-nowrap">
                           <div className="font-semibold text-slate-900 dark:text-slate-100">
                             {customer.renewalDate}
                           </div>
@@ -625,7 +625,7 @@ export function PaidCustomersView({
                             Conf: {customer.confirmedDate}
                           </div>
                         </td>
-                        <td className="py-2.5 px-1.5 whitespace-nowrap">
+                        <td className="py-3 px-2.5 whitespace-nowrap">
                           <span
                             className={`font-mono text-[11px] font-semibold tabular-nums ${
                               daysRemaining < 0
@@ -638,7 +638,7 @@ export function PaidCustomersView({
                             {formatDaysRemainingLabel(daysRemaining)}
                           </span>
                         </td>
-                        <td className="py-2.5 px-1.5">
+                        <td className="py-3 px-2.5">
                           {isAdmin && onUpdateRenewalStatus ? (
                             <select
                               aria-label={`Renewal status for ${customer.customerName}`}
@@ -649,7 +649,7 @@ export function PaidCustomersView({
                                   e.target.value as RenewalStatus
                                 )
                               }
-                              className="px-1.5 py-1 text-[11px] font-medium rounded-md bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100"
+                              className="px-2 py-1 text-[11px] font-medium rounded-md bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 cursor-pointer"
                             >
                               {RENEWAL_STATUSES.map((st) => (
                                 <option key={st} value={st}>
@@ -662,16 +662,16 @@ export function PaidCustomersView({
                           )}
                         </td>
                         {isAdmin && (
-                          <td className="py-2.5 px-2 text-right">
-                            <div className="flex flex-col items-end gap-1">
-                              <div className="inline-flex items-center gap-1">
+                          <td className="py-3 px-3 text-right">
+                            <div className="flex flex-col items-end gap-1.5">
+                              <div className="inline-flex items-center gap-1.5">
                                 {onUpdatePaidCustomer && (
                                   <button
                                     type="button"
                                     data-testid={`edit-paid-btn-${customer.id}`}
                                     aria-label={`Edit and set package for ${customer.customerName}`}
                                     onClick={() => openEditModal(customer)}
-                                    className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-[11px] font-semibold transition-colors whitespace-nowrap cursor-pointer"
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-[11px] font-semibold transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50"
                                   >
                                     <Pencil className="w-3 h-3" />
                                     <span>Edit / Pkg</span>
@@ -683,7 +683,7 @@ export function PaidCustomersView({
                                     data-testid={`delete-paid-btn-${customer.id}`}
                                     aria-label={`Delete ${customer.customerName}`}
                                     onClick={() => setDeletingCustomer(customer)}
-                                    className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-rose-300/80 dark:border-rose-500/40 bg-rose-50/70 dark:bg-rose-500/10 hover:bg-rose-600 hover:text-white dark:hover:bg-rose-600 text-rose-700 dark:text-rose-300 text-[11px] font-semibold transition-colors whitespace-nowrap cursor-pointer"
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-rose-300/80 dark:border-rose-500/40 bg-rose-50/70 dark:bg-rose-500/10 hover:bg-rose-600 hover:text-white dark:hover:bg-rose-600 text-rose-700 dark:text-rose-300 text-[11px] font-semibold transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/50"
                                   >
                                     <Trash2 className="w-3 h-3" />
                                     <span>Delete</span>
@@ -696,7 +696,7 @@ export function PaidCustomersView({
                                   data-testid={`renew-btn-${customer.id}`}
                                   aria-label={`Mark ${customer.customerName} as renewed (+1 Month)`}
                                   onClick={() => onMarkRenewed(customer.id)}
-                                  className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold transition-colors whitespace-nowrap cursor-pointer"
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60"
                                 >
                                   <CheckCircle2 className="w-3 h-3" />
                                   <span>Renew (+1 Month)</span>
@@ -739,7 +739,7 @@ export function PaidCustomersView({
                     <RenewalStatusBadge status={effectiveStatus} />
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2 text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-950/60 rounded-lg p-3 border border-slate-200 dark:border-slate-800">
+                  <div className="grid grid-cols-2 gap-2 text-xs text-slate-600 dark:text-slate-300 bg-slate-50/85 dark:bg-slate-950/55 rounded-xl p-3 border border-slate-200/75 dark:border-slate-800/80">
                     <div>
                       <span className="text-[11px] text-slate-400 block">Agent</span>
                       <span className="font-medium">{customer.assignedAgentName ?? 'Unassigned'}</span>
@@ -852,12 +852,12 @@ export function PaidCustomersView({
           role="dialog"
           aria-modal="true"
           aria-labelledby="edit-paid-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs"
+          className="app-modal-backdrop"
           onClick={(e) => {
             if (e.target === e.currentTarget) setEditingCustomer(null);
           }}
         >
-          <div className="w-full max-w-xl max-h-[92vh] overflow-y-auto rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl">
+          <div className="app-modal-panel max-w-xl max-h-[92vh] overflow-y-auto">
             <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
               <div>
                 <h2
@@ -1088,14 +1088,14 @@ export function PaidCustomersView({
                 <button
                   type="button"
                   onClick={() => setEditingCustomer(null)}
-                  className="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                  className="app-btn-secondary px-4 py-2 text-xs"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   data-testid="save-paid-edit-btn"
-                  className="px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition-colors cursor-pointer"
+                  className="app-btn-primary px-5 py-2 text-xs"
                 >
                   Save Changes
                 </button>
@@ -1111,12 +1111,12 @@ export function PaidCustomersView({
           role="dialog"
           aria-modal="true"
           aria-labelledby="add-paid-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs"
+          className="app-modal-backdrop"
           onClick={(e) => {
             if (e.target === e.currentTarget) setIsAddModalOpen(false);
           }}
         >
-          <div className="w-full max-w-xl max-h-[92vh] overflow-y-auto rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl">
+          <div className="app-modal-panel max-w-xl max-h-[92vh] overflow-y-auto">
             <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
               <div>
                 <h2
@@ -1369,14 +1369,14 @@ export function PaidCustomersView({
                 <button
                   type="button"
                   onClick={() => setIsAddModalOpen(false)}
-                  className="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                  className="app-btn-secondary px-4 py-2 text-xs"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   data-testid="submit-add-paid-btn"
-                  className="px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition-colors cursor-pointer"
+                  className="app-btn-primary px-5 py-2 text-xs"
                 >
                   Add Paid Customer
                 </button>
@@ -1392,12 +1392,12 @@ export function PaidCustomersView({
           role="dialog"
           aria-modal="true"
           aria-labelledby="delete-paid-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs"
+          className="app-modal-backdrop"
           onClick={(e) => {
             if (e.target === e.currentTarget) setDeletingCustomer(null);
           }}
         >
-          <div className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden">
+          <div className="app-modal-panel max-w-md">
             <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
               <h2
                 id="delete-paid-modal-title"
@@ -1409,7 +1409,7 @@ export function PaidCustomersView({
                 type="button"
                 onClick={() => setDeletingCustomer(null)}
                 aria-label="Close delete confirmation modal"
-                className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1435,7 +1435,7 @@ export function PaidCustomersView({
                 <button
                   type="button"
                   onClick={() => setDeletingCustomer(null)}
-                  className="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                  className="app-btn-secondary px-4 py-2 text-xs"
                 >
                   Cancel
                 </button>
@@ -1443,7 +1443,7 @@ export function PaidCustomersView({
                   type="button"
                   data-testid="confirm-delete-paid-btn"
                   onClick={handleConfirmDelete}
-                  className="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold transition-colors cursor-pointer"
+                  className="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/60"
                 >
                   Delete Paid Customer
                 </button>

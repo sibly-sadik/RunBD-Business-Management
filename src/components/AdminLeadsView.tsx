@@ -230,7 +230,7 @@ export function AdminLeadsView({
         <button
           type="button"
           onClick={handleDownloadCsv}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition-colors whitespace-nowrap self-start cursor-pointer"
+          className="app-btn-primary px-4 py-2.5 text-xs whitespace-nowrap self-start"
         >
           <Download className="w-4 h-4" />
           <span>Export Visible CSV</span>
@@ -400,7 +400,7 @@ export function AdminLeadsView({
               aria-label="Filter leads by date scope"
               value={scopeFilter}
               onChange={(e) => setScopeFilter(e.target.value as AdminLeadsScope)}
-              className="px-3 py-2 text-xs font-medium rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-slate-900 dark:text-slate-100"
+              className="px-3 py-2 text-xs font-medium rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-slate-900 dark:text-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 focus-visible:border-emerald-500 cursor-pointer"
             >
               <option value="today_and_carryover">Today + Active Carry-Over</option>
               <option value="today">Today Collected Only ({todayLeads.length})</option>
@@ -420,7 +420,7 @@ export function AdminLeadsView({
               aria-label="Filter by assigned agent"
               value={agentFilter}
               onChange={(e) => setAgentFilter(e.target.value)}
-              className="px-3 py-2 text-xs rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-slate-900 dark:text-slate-100"
+              className="px-3 py-2 text-xs rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-slate-900 dark:text-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 focus-visible:border-emerald-500 cursor-pointer"
             >
               <option value="ALL">All Agents</option>
               <option value="UNASSIGNED">Unassigned</option>
@@ -435,7 +435,7 @@ export function AdminLeadsView({
               aria-label="Filter by call status"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value as CallStatus | 'ALL')}
-              className="px-3 py-2 text-xs rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-slate-900 dark:text-slate-100"
+              className="px-3 py-2 text-xs rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-slate-900 dark:text-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 focus-visible:border-emerald-500 cursor-pointer"
             >
               <option value="ALL">All Statuses</option>
               {CALL_STATUSES.map((st) => (
@@ -509,8 +509,8 @@ export function AdminLeadsView({
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-sm">
               <thead>
-                <tr className="bg-slate-50 dark:bg-slate-900/60 text-xs text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
-                  <th className="py-3 pl-3 pr-1.5 w-8">
+                <tr className="app-table-head text-[11px]">
+                  <th className="py-3 pl-3 pr-1 w-7">
                     <input
                       type="checkbox"
                       aria-label="Select all visible pending leads"
@@ -520,13 +520,13 @@ export function AdminLeadsView({
                       className="rounded border-slate-300 dark:border-slate-700 text-emerald-600 focus:ring-emerald-500 cursor-pointer disabled:opacity-40"
                     />
                   </th>
-                  <th className="py-3 px-2.5 font-semibold">Customer</th>
-                  <th className="py-3 px-2.5 font-semibold">Phone</th>
-                  <th className="py-3 px-2.5 font-semibold">Collector</th>
-                  <th className="py-3 px-2.5 font-semibold">Assigned Agent</th>
-                  <th className="py-3 px-2.5 font-semibold">Status &amp; Schedule</th>
-                  <th className="py-3 px-2.5 font-semibold">Added</th>
-                  <th className="py-3 pl-2.5 pr-3 font-semibold text-right">Action</th>
+                  <th className="py-3 px-2 font-semibold">Customer</th>
+                  <th className="py-3 px-2 font-semibold">Phone</th>
+                  <th className="py-3 px-2 font-semibold">Collector</th>
+                  <th className="py-3 px-2 font-semibold">Assigned Agent</th>
+                  <th className="py-3 px-2 font-semibold">Status &amp; Schedule</th>
+                  <th className="py-3 px-2 font-semibold">Added</th>
+                  <th className="py-3 pl-2 pr-3 font-semibold text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
@@ -543,13 +543,13 @@ export function AdminLeadsView({
                       data-testid={`admin-lead-row-${lead.id}`}
                       className={`transition-colors ${
                         isSelected
-                          ? 'bg-emerald-50/60 dark:bg-emerald-500/10'
+                          ? 'bg-emerald-50/70 dark:bg-emerald-500/10'
                           : isPrevPending
-                          ? 'bg-amber-50/45 dark:bg-amber-500/5 border-l-4 border-l-amber-500 hover:bg-amber-50/75 dark:hover:bg-amber-500/10'
+                          ? 'bg-amber-50/60 dark:bg-amber-500/[0.06] hover:bg-amber-50/90 dark:hover:bg-amber-500/12'
                           : 'hover:bg-slate-50/80 dark:hover:bg-slate-800/40'
                       }`}
                     >
-                      <td className="py-3 pl-3 pr-1.5">
+                      <td className="py-3 pl-3 pr-1">
                         {isPending ? (
                           <input
                             type="checkbox"
@@ -562,8 +562,8 @@ export function AdminLeadsView({
                           <span className="inline-block w-4" aria-hidden="true" />
                         )}
                       </td>
-                      <td className="py-3 px-2.5">
-                        <div className="font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap">
+                      <td className="py-3 px-2 max-w-[130px]">
+                        <div className="font-semibold text-xs sm:text-sm text-slate-900 dark:text-slate-100 truncate">
                           {lead.customerName}
                         </div>
                         <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
@@ -589,15 +589,15 @@ export function AdminLeadsView({
                           )}
                         </div>
                       </td>
-                      <td className="py-3 px-2.5">
-                        <div className="flex items-center gap-1.5">
+                      <td className="py-3 px-2">
+                        <div className="flex items-center gap-1">
                           <span className="font-mono text-xs tabular-nums text-slate-700 dark:text-slate-300 whitespace-nowrap">
                             {formatBdPhoneDisplay(lead.phone)}
                           </span>
                           <a
                             href={buildTelUrl(lead.phone)}
                             aria-label={`Call ${lead.customerName}`}
-                            className="p-1 rounded bg-emerald-600/15 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-600 hover:text-white transition-colors"
+                            className="p-1 rounded bg-emerald-600/15 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-600 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60"
                           >
                             <PhoneCall className="w-3 h-3" />
                           </a>
@@ -605,21 +605,21 @@ export function AdminLeadsView({
                             type="button"
                             onClick={() => openWhatsAppChat(lead.phone)}
                             aria-label={`WhatsApp ${lead.customerName}`}
-                            className="p-1 rounded bg-slate-200/80 dark:bg-slate-800 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-600 hover:text-white transition-colors cursor-pointer"
+                            className="p-1 rounded bg-slate-200/80 dark:bg-slate-800 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-600 hover:text-white transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50"
                           >
                             <MessageCircle className="w-3 h-3" />
                           </button>
                         </div>
                       </td>
-                      <td className="py-3 px-2.5 text-xs text-slate-600 dark:text-slate-400 whitespace-nowrap">
+                      <td className="py-3 px-2 text-xs text-slate-600 dark:text-slate-400 whitespace-nowrap">
                         {lead.collectorName}
                       </td>
-                      <td className="py-3 px-2.5">
+                      <td className="py-3 px-2">
                         <select
                           aria-label={`Assign agent for ${lead.customerName}`}
                           value={lead.assignedAgentId ?? ''}
                           onChange={(e) => onReassignLead(lead.id, e.target.value || null)}
-                          className="max-w-[120px] px-2 py-1 text-xs font-medium rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
+                          className="max-w-[100px] px-2 py-1 text-xs font-medium rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 cursor-pointer"
                         >
                           <option value="">Unassigned</option>
                           {agents.map((agent) => (
@@ -630,7 +630,7 @@ export function AdminLeadsView({
                           ))}
                         </select>
                       </td>
-                      <td className="py-3 px-2.5">
+                      <td className="py-3 px-2">
                         <div className="flex flex-col gap-1">
                           <div className="flex items-center gap-1.5">
                             <StatusBadge status={lead.status} compact />
@@ -640,7 +640,7 @@ export function AdminLeadsView({
                               onChange={(e) =>
                                 onUpdateLeadStatus(lead.id, e.target.value as CallStatus)
                               }
-                              className="max-w-[132px] px-2 py-1 text-xs font-medium rounded-md bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
+                              className="max-w-[112px] px-1.5 py-1 text-xs font-medium rounded-md bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 cursor-pointer"
                             >
                               {CALL_STATUSES.map((st) => (
                                 <option key={st} value={st}>
@@ -660,19 +660,19 @@ export function AdminLeadsView({
                           )}
                         </div>
                       </td>
-                      <td className="py-3 px-2.5 text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                      <td className="py-3 px-2 text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap">
                         {formatShortDate(lead.createdAt)}
                       </td>
-                      <td className="py-3 pl-2.5 pr-3 text-right whitespace-nowrap">
+                      <td className="py-3 pl-2 pr-3 text-right whitespace-nowrap">
                         {isPending ? (
                           <button
                             type="button"
                             onClick={() => openCarryOverModal([lead.id])}
                             aria-label={`Assign / Carry Over ${lead.customerName} (${lead.phone})`}
                             data-testid={`carryover-btn-${lead.id}`}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-amber-500/50 bg-amber-500/10 hover:bg-amber-600 text-amber-800 dark:text-amber-300 hover:text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-amber-500/50 bg-amber-500/10 hover:bg-amber-600 text-amber-800 dark:text-amber-300 hover:text-white text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/50"
                           >
-                            <CalendarClock className="w-3.5 h-3.5" />
+                            <CalendarClock className="w-3 h-3" />
                             <span>Carry Over</span>
                           </button>
                         ) : (
@@ -694,9 +694,9 @@ export function AdminLeadsView({
           role="dialog"
           aria-modal="true"
           aria-labelledby="carryover-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs"
+          className="app-modal-backdrop"
         >
-          <div className="w-full max-w-lg rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden">
+          <div className="app-modal-panel max-w-lg">
             <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
               <div>
                 <h3

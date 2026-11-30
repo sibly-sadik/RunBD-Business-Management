@@ -92,7 +92,7 @@ export function CopyPhoneButton({
       aria-label={copied ? `Copied ${cleanPhone}` : labelTarget}
       title={copied ? 'Copied!' : `Copy ${cleanPhone}`}
       data-testid="copy-phone-btn"
-      className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-1 text-[11px] font-medium transition-colors shrink-0 cursor-pointer ${
+      className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-1 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50 shrink-0 cursor-pointer ${
         copied
           ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
           : 'border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-slate-900/80 text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800'

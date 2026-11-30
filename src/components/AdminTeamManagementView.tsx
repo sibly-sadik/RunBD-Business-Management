@@ -350,7 +350,7 @@ export function AdminTeamManagementView({
 
       {/* KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <div className="glass-panel rounded-xl p-4">
+        <div className="app-kpi-card p-4">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
               Active Agents
@@ -365,7 +365,7 @@ export function AdminTeamManagementView({
           </p>
         </div>
 
-        <div className="glass-panel rounded-xl p-4">
+        <div className="app-kpi-card p-4">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
               Active Collectors
@@ -380,7 +380,7 @@ export function AdminTeamManagementView({
           </p>
         </div>
 
-        <div className="glass-panel rounded-xl p-4">
+        <div className="app-kpi-card p-4">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
               Posters &amp; Admin
@@ -392,7 +392,7 @@ export function AdminTeamManagementView({
           </p>
         </div>
 
-        <div className="glass-panel rounded-xl p-4">
+        <div className="app-kpi-card p-4">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
               Deactivated
@@ -614,7 +614,7 @@ export function AdminTeamManagementView({
               <div className="hidden md:block overflow-x-auto">
                 <table className="w-full text-left border-collapse text-sm">
                   <thead>
-                    <tr className="bg-slate-50 dark:bg-slate-900/60 text-xs text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
+                    <tr className="app-table-head">
                       <th className="py-3 px-4 font-semibold">Member</th>
                       <th className="py-3 px-3 font-semibold">Username</th>
                       <th className="py-3 px-3 font-semibold">Role</th>
@@ -660,17 +660,12 @@ export function AdminTeamManagementView({
                           </td>
                           <td className="py-3 px-3 whitespace-nowrap">
                             <span
-                              className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[11px] font-semibold ${
+                              className={`inline-flex items-center px-2 py-0.5 rounded-md border text-[11px] font-semibold ${
                                 isActive
                                   ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
                                   : 'bg-rose-500/12 text-rose-700 dark:text-rose-300 border-rose-500/30'
                               }`}
                             >
-                              <span
-                                className={`w-1.5 h-1.5 rounded-full ${
-                                  isActive ? 'bg-emerald-500' : 'bg-rose-500'
-                                }`}
-                              />
                               {isActive ? 'Active' : 'Deactivated'}
                             </span>
                           </td>
@@ -830,9 +825,9 @@ export function AdminTeamManagementView({
           role="dialog"
           aria-modal="true"
           aria-label={`Edit ${editingMember.name}`}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs"
+          className="app-modal-backdrop"
         >
-          <div className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden">
+          <div className="app-modal-panel max-w-md">
             <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
               <h3 className="text-base font-bold text-slate-900 dark:text-white">
                 Edit Team Member
@@ -934,9 +929,9 @@ export function AdminTeamManagementView({
           role="dialog"
           aria-modal="true"
           aria-label={`Reset password for ${resettingMember.name}`}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs"
+          className="app-modal-backdrop"
         >
-          <div className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden">
+          <div className="app-modal-panel max-w-md">
             <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
               <h3 className="text-base font-bold text-slate-900 dark:text-white">
                 Reset Password — {resettingMember.name}
@@ -1013,9 +1008,9 @@ export function AdminTeamManagementView({
           role="dialog"
           aria-modal="true"
           aria-label={`Confirm removal of ${deletingMember.name}`}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs"
+          className="app-modal-backdrop"
         >
-          <div className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden">
+          <div className="app-modal-panel max-w-md">
             <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
               <h3 className="text-base font-bold text-rose-600 dark:text-rose-400">
                 Remove Team Member

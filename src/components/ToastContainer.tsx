@@ -32,7 +32,7 @@ export function ToastContainer({ toasts, onDismiss }: ToastContainerProps) {
           <div
             key={toast.id}
             role="status"
-            className={`pointer-events-auto flex items-start gap-3 rounded-xl px-4 py-3 shadow-lg bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border ${borderMap[toast.type]} text-slate-900 dark:text-slate-100`}
+            className={`app-toast-enter pointer-events-auto flex items-start gap-3 rounded-xl px-4 py-3 shadow-lg bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border ${borderMap[toast.type]} text-slate-900 dark:text-slate-100`}
           >
             {iconMap[toast.type]}
             <div className="flex-1 min-w-0">
@@ -47,7 +47,7 @@ export function ToastContainer({ toasts, onDismiss }: ToastContainerProps) {
               type="button"
               onClick={() => onDismiss(toast.id)}
               aria-label="Dismiss notification"
-              className="p-1 rounded-md text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+              className="p-1 rounded-md text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50 transition-colors cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
             </button>

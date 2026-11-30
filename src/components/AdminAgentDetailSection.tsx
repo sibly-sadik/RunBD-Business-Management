@@ -105,31 +105,31 @@ export function AdminAgentDetailSection({
     <div className="space-y-6">
       {/* Agent Performance KPI Strip */}
       <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-4">
-        <div className="glass-panel rounded-xl p-4">
+        <div className="app-kpi-card p-4">
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Assigned Leads</p>
           <p className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-slate-900 dark:text-white">
             {agentLeads.length}
           </p>
         </div>
-        <div className="glass-panel rounded-xl p-4">
+        <div className="app-kpi-card p-4">
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Calls Logged</p>
           <p className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-sky-600 dark:text-sky-400">
             {agentCallLogs.length}
           </p>
         </div>
-        <div className="glass-panel rounded-xl p-4">
+        <div className="app-kpi-card p-4">
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Order Confirmed</p>
           <p className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-emerald-600 dark:text-emerald-400">
             {confirmedCount}
           </p>
         </div>
-        <div className="glass-panel rounded-xl p-4">
+        <div className="app-kpi-card p-4">
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Interested</p>
           <p className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-sky-600 dark:text-sky-400">
             {interestedCount}
           </p>
         </div>
-        <div className="glass-panel rounded-xl p-4">
+        <div className="app-kpi-card p-4">
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
             Scheduled Follow-ups
           </p>
@@ -137,7 +137,7 @@ export function AdminAgentDetailSection({
             {followUps.length}
           </p>
         </div>
-        <div className="glass-panel rounded-xl p-4">
+        <div className="app-kpi-card p-4">
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Success Rate</p>
           <p className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-slate-900 dark:text-white">
             {successRate}%
@@ -241,7 +241,7 @@ export function AdminAgentDetailSection({
                 placeholder="Search customer or phone..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                className="w-full sm:w-56 pl-9 pr-3 py-2 text-xs rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400"
+                className="w-full sm:w-56 pl-9 pr-3 py-2 text-xs rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 focus-visible:border-emerald-500"
               />
             </div>
 
@@ -249,7 +249,7 @@ export function AdminAgentDetailSection({
               aria-label={`Filter ${agent.name}'s leads by status`}
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value as CallStatus | 'ALL')}
-              className="px-3 py-2 text-xs rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-slate-900 dark:text-slate-100"
+              className="px-3 py-2 text-xs rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-slate-900 dark:text-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 focus-visible:border-emerald-500 cursor-pointer"
             >
               <option value="ALL">All Statuses</option>
               {CALL_STATUSES.map((st) => (
@@ -271,7 +271,7 @@ export function AdminAgentDetailSection({
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-sm">
               <thead>
-                <tr className="bg-slate-50 dark:bg-slate-900/60 text-xs text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
+                <tr className="app-table-head">
                   <th className="py-3 px-4 font-semibold">Customer</th>
                   <th className="py-3 px-4 font-semibold">Phone</th>
                   <th className="py-3 px-4 font-semibold">Call Status</th>
@@ -369,7 +369,7 @@ export function AdminAgentDetailSection({
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-sm">
               <thead>
-                <tr className="bg-slate-50 dark:bg-slate-900/60 text-xs text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
+                <tr className="app-table-head">
                   <th className="py-3 px-4 font-semibold">Timestamp</th>
                   <th className="py-3 px-4 font-semibold">Customer</th>
                   <th className="py-3 px-4 font-semibold">Status Update</th>

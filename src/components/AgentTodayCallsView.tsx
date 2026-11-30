@@ -162,7 +162,7 @@ export function AgentTodayCallsView({
           <button
             type="button"
             onClick={onBackToQueue}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors self-start sm:self-auto cursor-pointer whitespace-nowrap"
+            className="app-btn-secondary px-3.5 py-2 text-xs self-start sm:self-auto whitespace-nowrap"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>Back to My Call Queue</span>
@@ -172,7 +172,7 @@ export function AgentTodayCallsView({
 
       {/* KPI Summary Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="glass-panel rounded-xl p-4">
+        <div className="app-kpi-card p-4">
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
             Calls Logged Today
           </p>
@@ -183,7 +183,7 @@ export function AgentTodayCallsView({
             {todayCalls.length}
           </p>
         </div>
-        <div className="glass-panel rounded-xl p-4">
+        <div className="app-kpi-card p-4">
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
             Orders Confirmed Today
           </p>
@@ -194,7 +194,7 @@ export function AgentTodayCallsView({
             {confirmedTodayCount}
           </p>
         </div>
-        <div className="glass-panel rounded-xl p-4">
+        <div className="app-kpi-card p-4">
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
             Follow-ups Scheduled
           </p>
@@ -229,7 +229,7 @@ export function AgentTodayCallsView({
                 placeholder="Search customer, phone, notes..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full sm:w-60 pl-9 pr-3 py-2 text-xs rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
+                className="w-full sm:w-60 pl-9 pr-3 py-2 text-xs rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 focus-visible:border-emerald-500"
               />
             </div>
 
@@ -237,7 +237,7 @@ export function AgentTodayCallsView({
               aria-label="Filter today calls by status"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value as CallStatus | 'ALL')}
-              className="px-3 py-2 text-xs rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
+              className="px-3 py-2 text-xs rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-slate-900 dark:text-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 focus-visible:border-emerald-500 cursor-pointer"
             >
               <option value="ALL">All Outcomes</option>
               {CALL_STATUSES.map((st) => (
@@ -284,7 +284,7 @@ export function AgentTodayCallsView({
                 className="w-full text-left border-collapse text-sm"
               >
                 <thead>
-                  <tr className="bg-slate-50 dark:bg-slate-900/60 text-xs text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
+                  <tr className="app-table-head">
                     <th className="py-3 px-4 font-semibold">Customer Name</th>
                     <th className="py-3 px-4 font-semibold">Phone &amp; Quick Actions</th>
                     <th className="py-3 px-4 font-semibold">Status Transition</th>
@@ -316,7 +316,7 @@ export function AgentTodayCallsView({
                           <a
                             href={buildTelUrl(log.phone)}
                             aria-label={`Call ${log.customerName}`}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium transition-colors whitespace-nowrap"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60"
                           >
                             <PhoneCall className="w-3 h-3" />
                             <span>Call</span>
@@ -325,7 +325,7 @@ export function AgentTodayCallsView({
                             type="button"
                             onClick={() => openWhatsAppChat(log.phone)}
                             aria-label={`WhatsApp ${log.customerName}`}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-200/80 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-200/80 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50"
                           >
                             <MessageCircle className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
                             <span>WhatsApp</span>
@@ -345,7 +345,7 @@ export function AgentTodayCallsView({
                             <button
                               type="button"
                               onClick={() => openCallModal(log)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50"
                               title="Change status or mark as Paid (Order Confirmed)"
                             >
                               <span>Change Status</span>
@@ -468,9 +468,9 @@ export function AgentTodayCallsView({
           role="dialog"
           aria-modal="true"
           aria-labelledby="log-call-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs"
+          className="app-modal-backdrop"
         >
-          <div className="w-full max-w-lg rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden">
+          <div className="app-modal-panel max-w-lg">
             <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
               <div>
                 <h3
@@ -487,7 +487,7 @@ export function AgentTodayCallsView({
                 type="button"
                 onClick={() => setActiveLead(null)}
                 aria-label="Close call logging modal"
-                className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -604,13 +604,13 @@ export function AgentTodayCallsView({
                 <button
                   type="button"
                   onClick={() => setActiveLead(null)}
-                  className="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                  className="app-btn-secondary px-4 py-2 text-xs"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition-colors cursor-pointer"
+                  className="app-btn-primary px-5 py-2 text-xs"
                 >
                   Save Call Log
                 </button>

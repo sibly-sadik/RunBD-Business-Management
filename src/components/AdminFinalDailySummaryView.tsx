@@ -200,7 +200,7 @@ export function AdminFinalDailySummaryView({
             type="button"
             data-testid="download-final-daily-summary-btn"
             onClick={handleDownloadCsv}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="app-btn-primary px-4 py-2.5 text-xs whitespace-nowrap shrink-0"
           >
             <Download className="w-4 h-4 shrink-0" />
             <span>Download Final Daily Summary (CSV)</span>
@@ -210,16 +210,18 @@ export function AdminFinalDailySummaryView({
 
       {/* Top Executive KPI Cards (Strictly Selected Date / Today Only) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 print:grid-cols-4 print:gap-3">
-        <div className="glass-panel rounded-2xl p-5 print:p-3 print:rounded-lg print:border print:border-slate-300">
-          <div className="flex items-center justify-between">
+        <div className="app-kpi-card rounded-2xl print:p-3 print:rounded-lg print:border print:border-slate-300 print:shadow-none">
+          <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
               Total Agent Calls ({summary.date})
             </span>
-            <PhoneCall className="w-4 h-4 text-sky-500 print:hidden" />
+            <span className="w-8 h-8 rounded-lg bg-sky-500/12 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0 print:hidden">
+              <PhoneCall className="w-4 h-4" />
+            </span>
           </div>
           <p
             data-testid="final-summary-total-calls"
-            className="mt-2.5 text-3xl font-bold font-mono tabular-nums text-sky-600 dark:text-sky-400 print:text-2xl print:mt-1"
+            className="mt-2 text-3xl font-bold font-mono tabular-nums text-sky-600 dark:text-sky-400 print:text-2xl print:mt-1"
           >
             {summary.agentTotals.callsMade}
           </p>
@@ -228,16 +230,18 @@ export function AdminFinalDailySummaryView({
           </p>
         </div>
 
-        <div className="glass-panel rounded-2xl p-5 print:p-3 print:rounded-lg print:border print:border-slate-300">
-          <div className="flex items-center justify-between">
+        <div className="app-kpi-card rounded-2xl print:p-3 print:rounded-lg print:border print:border-slate-300 print:shadow-none">
+          <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
               Orders Confirmed
             </span>
-            <CheckCircle2 className="w-4 h-4 text-emerald-500 print:hidden" />
+            <span className="w-8 h-8 rounded-lg bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0 print:hidden">
+              <CheckCircle2 className="w-4 h-4" />
+            </span>
           </div>
           <p
             data-testid="final-summary-total-orders"
-            className="mt-2.5 text-3xl font-bold font-mono tabular-nums text-emerald-600 dark:text-emerald-400 print:text-2xl print:mt-1"
+            className="mt-2 text-3xl font-bold font-mono tabular-nums text-emerald-600 dark:text-emerald-400 print:text-2xl print:mt-1"
           >
             {summary.agentTotals.orderConfirmed}
           </p>
@@ -246,16 +250,18 @@ export function AdminFinalDailySummaryView({
           </p>
         </div>
 
-        <div className="glass-panel rounded-2xl p-5 print:p-3 print:rounded-lg print:border print:border-slate-300">
-          <div className="flex items-center justify-between">
+        <div className="app-kpi-card rounded-2xl print:p-3 print:rounded-lg print:border print:border-slate-300 print:shadow-none">
+          <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
               Leads Collected ({collectors.length > 0 ? collectors.map((c) => c.name).join(' + ') : 'Collectors'})
             </span>
-            <Database className="w-4 h-4 text-amber-500 print:hidden" />
+            <span className="w-8 h-8 rounded-lg bg-amber-500/12 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 print:hidden">
+              <Database className="w-4 h-4" />
+            </span>
           </div>
           <p
             data-testid="final-summary-total-collected"
-            className="mt-2.5 text-3xl font-bold font-mono tabular-nums text-amber-600 dark:text-amber-400 print:text-2xl print:mt-1"
+            className="mt-2 text-3xl font-bold font-mono tabular-nums text-amber-600 dark:text-amber-400 print:text-2xl print:mt-1"
           >
             {summary.totalCollectedOnDate}
           </p>
@@ -264,16 +270,18 @@ export function AdminFinalDailySummaryView({
           </p>
         </div>
 
-        <div className="glass-panel rounded-2xl p-5 print:p-3 print:rounded-lg print:border print:border-slate-300">
-          <div className="flex items-center justify-between">
+        <div className="app-kpi-card rounded-2xl print:p-3 print:rounded-lg print:border print:border-slate-300 print:shadow-none">
+          <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
               Kawsar Links Posted
             </span>
-            <Link2 className="w-4 h-4 text-violet-500 print:hidden" />
+            <span className="w-8 h-8 rounded-lg bg-violet-500/12 text-violet-600 dark:text-violet-400 flex items-center justify-center shrink-0 print:hidden">
+              <Link2 className="w-4 h-4" />
+            </span>
           </div>
           <p
             data-testid="final-summary-kawsar-links"
-            className="mt-2.5 text-3xl font-bold font-mono tabular-nums text-violet-600 dark:text-violet-400 print:text-2xl print:mt-1"
+            className="mt-2 text-3xl font-bold font-mono tabular-nums text-violet-600 dark:text-violet-400 print:text-2xl print:mt-1"
           >
             {summary.kawsar.facebookLinks +
               summary.kawsar.websiteLinks +
@@ -281,7 +289,7 @@ export function AdminFinalDailySummaryView({
               summary.kawsar.instagramLinks +
               summary.kawsar.twitterLinks}
           </p>
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
             {summary.kawsar.facebookLinks} FB · {summary.kawsar.websiteLinks} Web ·{' '}
             {summary.kawsar.tiktokLinks} TT · {summary.kawsar.instagramLinks} IG ·{' '}
             {summary.kawsar.twitterLinks} TW
@@ -308,7 +316,7 @@ export function AdminFinalDailySummaryView({
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-sm">
             <thead>
-              <tr className="bg-slate-50 dark:bg-slate-900/60 text-xs text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
+              <tr className="app-table-head">
                 <th className="py-3 px-4 font-semibold">Agent</th>
                 <th className="py-3 px-4 font-semibold text-right">
                   {isTodaySelected ? 'Assigned Today' : `Assigned (${summary.date})`}
@@ -367,8 +375,8 @@ export function AdminFinalDailySummaryView({
             </tbody>
             <tfoot>
               <tr className="bg-slate-100/80 dark:bg-slate-800/60 border-t border-slate-200 dark:border-slate-700 font-semibold">
-                <td className="py-3 px-4 text-xs uppercase tracking-wider text-slate-900 dark:text-white">
-                  TOTAL
+                <td className="py-3 px-4 text-xs font-bold text-slate-900 dark:text-white">
+                  Total
                 </td>
                 <td
                   data-testid="agent-assigned-today-total"
@@ -425,7 +433,7 @@ export function AdminFinalDailySummaryView({
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-sm">
               <thead>
-                <tr className="bg-slate-50 dark:bg-slate-900/60 text-xs text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
+                <tr className="app-table-head">
                   <th className="py-3 px-4 font-semibold">Collector</th>
                   <th className="py-3 px-4 font-semibold text-right">
                     Collected ({summary.date})
@@ -449,8 +457,8 @@ export function AdminFinalDailySummaryView({
               </tbody>
               <tfoot>
                 <tr className="bg-slate-100/80 dark:bg-slate-800/60 border-t border-slate-200 dark:border-slate-700 font-semibold">
-                  <td className="py-3 px-4 text-xs uppercase tracking-wider text-slate-900 dark:text-white">
-                    TOTAL
+                  <td className="py-3 px-4 text-xs font-bold text-slate-900 dark:text-white">
+                    Total
                   </td>
                   <td className="py-3 px-4 text-right font-mono text-xs tabular-nums text-emerald-600 dark:text-emerald-400">
                     {summary.totalCollectedOnDate}
@@ -565,7 +573,7 @@ export function AdminFinalDailySummaryView({
         <div className="p-5 space-y-6 print:p-4 print:space-y-4">
           {/* Today's Calls Logged */}
           <div>
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-2">
+            <h3 className="text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2">
               Calls Logged on {summary.date} ({dateCalls.length})
             </h3>
             {dateCalls.length === 0 ? (
@@ -616,7 +624,7 @@ export function AdminFinalDailySummaryView({
 
           {/* Today's Leads Collected */}
           <div>
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-2">
+            <h3 className="text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2">
               Leads Collected on {summary.date} ({dateLeads.length})
             </h3>
             {dateLeads.length === 0 ? (
@@ -667,7 +675,7 @@ export function AdminFinalDailySummaryView({
 
           {/* Today's Kawsar Links Posted */}
           <div>
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-2">
+            <h3 className="text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2">
               Kawsar Links Posted on {summary.date} ({datePosts.length})
             </h3>
             {datePosts.length === 0 ? (
@@ -744,9 +752,9 @@ export function AdminFinalDailySummaryView({
           aria-modal="true"
           aria-label={`Printable Final Daily Summary for ${summary.date}`}
           data-testid="print-summary-modal"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-xs print:hidden"
+          className="app-modal-backdrop print:hidden"
         >
-          <div className="w-full max-w-4xl max-h-[90vh] flex flex-col rounded-2xl bg-white text-slate-900 border border-slate-200 shadow-2xl overflow-hidden">
+          <div className="app-modal-panel max-w-4xl max-h-[90vh] flex flex-col bg-white text-slate-900 dark:bg-white dark:text-slate-900 dark:border-slate-200">
             {/* Modal Toolbar */}
             <div className="px-5 py-4 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-3 shrink-0">
               <div>
@@ -844,7 +852,7 @@ export function AdminFinalDailySummaryView({
               </div>
 
               <div>
-                <h5 className="text-xs font-bold uppercase tracking-wider text-slate-700 mb-2">
+                <h5 className="text-xs font-bold text-slate-800 mb-2">
                   Call Center Agents ({summary.date})
                 </h5>
                 <div className="overflow-x-auto border border-slate-300 rounded-lg">
@@ -881,7 +889,7 @@ export function AdminFinalDailySummaryView({
                     </tbody>
                     <tfoot>
                       <tr className="bg-slate-200/80 border-t border-slate-300 font-bold">
-                        <td className="py-2 px-3">TOTAL</td>
+                        <td className="py-2 px-3">Total</td>
                         <td className="py-2 px-3 text-right font-mono">{summary.agentTotals.assignedLeads}</td>
                         <td className="py-2 px-3 text-right font-mono">{summary.agentTotals.callsMade}</td>
                         <td className="py-2 px-3 text-right font-mono">{summary.agentTotals.orderConfirmed}</td>
@@ -913,7 +921,7 @@ export function AdminFinalDailySummaryView({
                         </tr>
                       ))}
                       <tr className="bg-slate-200/70 font-bold">
-                        <td className="py-1.5 px-3">TOTAL</td>
+                        <td className="py-1.5 px-3">Total</td>
                         <td className="py-1.5 px-3 text-right font-mono">
                           {summary.totalCollectedOnDate}
                         </td>
@@ -956,7 +964,7 @@ export function AdminFinalDailySummaryView({
               </div>
 
               <div className="text-xs text-slate-700 space-y-2">
-                <h5 className="font-bold uppercase tracking-wider">
+                <h5 className="font-bold text-slate-800">
                   Work Completed on {summary.date}
                 </h5>
                 <p>

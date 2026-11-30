@@ -265,7 +265,7 @@ export function KawsarPostsView({
 
       {/* Live Summary Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3.5">
-        <div className="glass-panel rounded-2xl p-4 sm:p-5">
+        <div className="app-kpi-card rounded-2xl p-4 sm:p-5">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
               Total Entries Today
@@ -285,7 +285,7 @@ export function KawsarPostsView({
           </p>
         </div>
 
-        <div className="glass-panel rounded-2xl p-4 sm:p-5">
+        <div className="app-kpi-card rounded-2xl p-4 sm:p-5">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
               {todayOnly ? 'Facebook Today' : 'Facebook Links'}
@@ -303,7 +303,7 @@ export function KawsarPostsView({
           </p>
         </div>
 
-        <div className="glass-panel rounded-2xl p-4 sm:p-5">
+        <div className="app-kpi-card rounded-2xl p-4 sm:p-5">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
               {todayOnly ? 'Website Today' : 'Website Links'}
@@ -321,7 +321,7 @@ export function KawsarPostsView({
           </p>
         </div>
 
-        <div className="glass-panel rounded-2xl p-4 sm:p-5">
+        <div className="app-kpi-card rounded-2xl p-4 sm:p-5">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
               {todayOnly ? 'TikTok Today' : 'TikTok Links'}
@@ -339,7 +339,7 @@ export function KawsarPostsView({
           </p>
         </div>
 
-        <div className="glass-panel rounded-2xl p-4 sm:p-5">
+        <div className="app-kpi-card rounded-2xl p-4 sm:p-5">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
               {todayOnly ? 'Instagram Today' : 'Instagram Links'}
@@ -357,7 +357,7 @@ export function KawsarPostsView({
           </p>
         </div>
 
-        <div className="glass-panel rounded-2xl p-4 sm:p-5">
+        <div className="app-kpi-card rounded-2xl p-4 sm:p-5">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
               {todayOnly ? 'Twitter Today' : 'Twitter Links'}
@@ -567,7 +567,7 @@ export function KawsarPostsView({
               <button
                 type="submit"
                 disabled={submitting}
-                className={`w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg text-sm font-semibold transition-colors disabled:opacity-60 cursor-pointer ${
+                className={`w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg text-sm font-semibold transition-colors disabled:opacity-60 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60 ${
                   liveDuplicate
                     ? 'bg-amber-600/90 hover:bg-amber-600 text-white'
                     : 'bg-emerald-600 hover:bg-emerald-500 text-white'
@@ -612,7 +612,7 @@ export function KawsarPostsView({
                 placeholder="Search title or URL..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full sm:w-56 pl-8 pr-3 py-1.5 text-xs rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
+                className="w-full sm:w-56 pl-8 pr-3 py-1.5 text-xs rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 focus-visible:border-emerald-500"
               />
             </div>
 
@@ -620,7 +620,7 @@ export function KawsarPostsView({
               aria-label="Filter entries"
               value={linkFilter}
               onChange={(e) => setLinkFilter(e.target.value as LinkFilter)}
-              className="px-3 py-1.5 text-xs rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
+              className="px-3 py-1.5 text-xs rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-slate-900 dark:text-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 focus-visible:border-emerald-500 cursor-pointer"
             >
               <option value="ALL">All Entries</option>
               <option value="FACEBOOK">Has Facebook Link</option>
@@ -718,7 +718,7 @@ export function KawsarPostsView({
         <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left border-collapse text-sm">
             <thead>
-              <tr className="bg-slate-50 dark:bg-slate-900/60 text-xs text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
+              <tr className="app-table-head">
                 <th className="py-3 px-4 font-semibold whitespace-nowrap">Title / Note</th>
                 <th className="py-3 px-3.5 font-semibold whitespace-nowrap">Facebook Link</th>
                 <th className="py-3 px-3.5 font-semibold whitespace-nowrap">Website Link</th>
@@ -853,9 +853,9 @@ export function KawsarPostsView({
           role="dialog"
           aria-modal="true"
           aria-labelledby="dup-post-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs"
+          className="app-modal-backdrop"
         >
-          <div className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-rose-500/40 shadow-2xl p-6">
+          <div className="app-modal-panel max-w-md border-rose-500/40 dark:border-rose-500/40 p-6">
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-2.5">
                 <AlertTriangle className="w-5 h-5 text-rose-500 shrink-0" />
@@ -870,7 +870,7 @@ export function KawsarPostsView({
                 type="button"
                 onClick={() => setDuplicateModal(null)}
                 aria-label="Close duplicate warning"
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                className="p-1 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -924,7 +924,7 @@ export function KawsarPostsView({
               <button
                 type="button"
                 onClick={() => setDuplicateModal(null)}
-                className="px-4 py-2 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-semibold hover:opacity-90 transition-opacity cursor-pointer"
+                className="px-4 py-2 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-semibold hover:opacity-90 transition-opacity cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60"
               >
                 Understood
               </button>
