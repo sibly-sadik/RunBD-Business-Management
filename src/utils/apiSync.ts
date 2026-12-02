@@ -21,6 +21,24 @@ import {
 } from './supabaseTeamFallback';
 import { stripUserPassword } from './teamLogic';
 import { storage } from './storage';
+import { InFlightDeduplicator, TEAM_DIRECTORY_FRESHNESS_MS } from './supabaseQueryCache';
+
+const teamApiDeduplicator = new InFlightDeduplicator();
+
+let directoryCache: {
+  fetchedAt: number;
+  result: { ok: boolean; members: User[]; schemaMissing?: boolean };
+} | null = null;
+
+let adminTeamCache: {
+  fetchedAt: number;
+  result: { ok: boolean; members?: User[]; schemaMissing?: boolean; error?: string };
+} | null = null;
+
+export function invalidateTeamCache(): void {
+  directoryCache = null;
+  adminTeamCache = null;
+}
 
 let inMemoryAuthToken: string | null = null;
 
@@ -153,81 +171,133 @@ export async function restoreServerSession(
   return matched ? toClientUser(matched) : null;
 }
 
-export async function fetchTeamDirectory(): Promise<{
+export async function fetchTeamDirectory(options?: {
+  force?: boolean;
+}): Promise<{
   ok: boolean;
   members: User[];
   schemaMissing?: boolean;
 }> {
-  try {
-    const res = await apiFetch('/api/team-members/directory', { method: 'GET' });
-    const contentType = res.headers.get('content-type') || '';
-    if (res.ok && !isUnavailableEndpointResponse(res, contentType)) {
-      const data = (await res.json()) as {
-        ok?: boolean;
-        members?: Array<Omit<User, 'password'>>;
-        schemaMissing?: boolean;
-      };
-      if (data.ok && Array.isArray(data.members) && data.members.length > 0) {
-        return {
-          ok: true,
-          members: data.members.map(toClientUser),
-          schemaMissing: Boolean(data.schemaMissing),
-        };
-      }
-    }
-  } catch {
-    // Fall through to direct Supabase public directory query
+  if (
+    !options?.force &&
+    directoryCache &&
+    Date.now() - directoryCache.fetchedAt < TEAM_DIRECTORY_FRESHNESS_MS
+  ) {
+    return directoryCache.result;
   }
 
-  const directRes = await fetchTeamMembersDirect(false);
-  if (directRes.ok && directRes.members && directRes.members.length > 0) {
+  return teamApiDeduplicator.run('directory', async () => {
+    try {
+      const res = await apiFetch('/api/team-members/directory', { method: 'GET' });
+      const contentType = res.headers.get('content-type') || '';
+      if (res.ok && !isUnavailableEndpointResponse(res, contentType)) {
+        const data = (await res.json()) as {
+          ok?: boolean;
+          members?: Array<Omit<User, 'password'>>;
+          schemaMissing?: boolean;
+        };
+        if (data.ok && Array.isArray(data.members) && data.members.length > 0) {
+          const result = {
+            ok: true,
+            members: data.members.map(toClientUser),
+            schemaMissing: Boolean(data.schemaMissing),
+          };
+          directoryCache = { fetchedAt: Date.now(), result };
+          return result;
+        }
+      }
+    } catch {
+      // Fall through to direct Supabase public directory query
+    }
+
+    const directRes = await fetchTeamMembersDirect(false);
+    if (directRes.ok && directRes.members && directRes.members.length > 0) {
+      const result = {
+        ok: true,
+        members: directRes.members,
+        schemaMissing: Boolean(directRes.schemaMissing),
+      };
+      directoryCache = { fetchedAt: Date.now(), result };
+      return result;
+    }
+
     return {
-      ok: true,
-      members: directRes.members,
+      ok: false,
+      members: DEMO_USERS.map(toClientUser),
       schemaMissing: Boolean(directRes.schemaMissing),
     };
-  }
-
-  return {
-    ok: false,
-    members: DEMO_USERS.map(toClientUser),
-    schemaMissing: Boolean(directRes.schemaMissing),
-  };
+  });
 }
 
-export async function fetchAdminTeamMembers(): Promise<{
+export async function fetchAdminTeamMembers(options?: {
+  force?: boolean;
+}): Promise<{
   ok: boolean;
   members?: User[];
   schemaMissing?: boolean;
   error?: string;
 }> {
-  try {
-    const res = await apiFetch('/api/team-members', { method: 'GET' });
-    const contentType = res.headers.get('content-type') || '';
-    if (isUnavailableEndpointResponse(res, contentType)) {
-      return await fetchTeamMembersDirect(true);
-    }
-    const data = (await res.json()) as {
-      ok?: boolean;
-      members?: Array<Omit<User, 'password'>>;
+  if (
+    !options?.force &&
+    adminTeamCache &&
+    Date.now() - adminTeamCache.fetchedAt < TEAM_DIRECTORY_FRESHNESS_MS
+  ) {
+    return adminTeamCache.result;
+  }
+
+  return teamApiDeduplicator.run('admin_team', async () => {
+    const cacheSuccess = (result: {
+      ok: boolean;
+      members?: User[];
       schemaMissing?: boolean;
       error?: string;
+    }) => {
+      if (result.ok && result.members) {
+        const now = Date.now();
+        adminTeamCache = { fetchedAt: now, result };
+        const activeMembers = result.members.filter((m) => m.isActive !== false);
+        if (activeMembers.length > 0) {
+          directoryCache = {
+            fetchedAt: now,
+            result: {
+              ok: true,
+              members: activeMembers,
+              schemaMissing: Boolean(result.schemaMissing),
+            },
+          };
+        }
+      }
+      return result;
     };
-    if (!res.ok || !data.ok) {
-      return {
-        ok: false,
-        schemaMissing: Boolean(data.schemaMissing),
-        error: data.error ?? `HTTP ${res.status}`,
+
+    try {
+      const res = await apiFetch('/api/team-members', { method: 'GET' });
+      const contentType = res.headers.get('content-type') || '';
+      if (isUnavailableEndpointResponse(res, contentType)) {
+        return cacheSuccess(await fetchTeamMembersDirect(true));
+      }
+      const data = (await res.json()) as {
+        ok?: boolean;
+        members?: Array<Omit<User, 'password'>>;
+        schemaMissing?: boolean;
+        error?: string;
       };
+      if (!res.ok || !data.ok) {
+        return {
+          ok: false,
+          schemaMissing: Boolean(data.schemaMissing),
+          error: data.error ?? `HTTP ${res.status}`,
+        };
+      }
+      return cacheSuccess({
+        ok: true,
+        members: (data.members ?? []).map(toClientUser),
+        schemaMissing: Boolean(data.schemaMissing),
+      });
+    } catch {
+      return cacheSuccess(await fetchTeamMembersDirect(true));
     }
-    return {
-      ok: true,
-      members: (data.members ?? []).map(toClientUser),
-      schemaMissing: Boolean(data.schemaMissing),
-    };
-  } catch {
-    return await fetchTeamMembersDirect(true);
-  }
+  });
 }
 
 export async function createTeamMemberViaApi(input: {
@@ -249,7 +319,9 @@ export async function createTeamMemberViaApi(input: {
     });
     const contentType = res.headers.get('content-type') || '';
     if (isUnavailableEndpointResponse(res, contentType)) {
-      return await createTeamMemberDirect(input);
+      const directRes = await createTeamMemberDirect(input);
+      if (directRes.ok) invalidateTeamCache();
+      return directRes;
     }
     const data = (await res.json()) as {
       ok?: boolean;
@@ -264,9 +336,12 @@ export async function createTeamMemberViaApi(input: {
         error: data.error ?? `HTTP ${res.status}`,
       };
     }
+    invalidateTeamCache();
     return { ok: true, member: toClientUser(data.member) };
   } catch {
-    return await createTeamMemberDirect(input);
+    const directRes = await createTeamMemberDirect(input);
+    if (directRes.ok) invalidateTeamCache();
+    return directRes;
   }
 }
 
@@ -294,7 +369,9 @@ export async function updateTeamMemberViaApi(
     });
     const contentType = res.headers.get('content-type') || '';
     if (isUnavailableEndpointResponse(res, contentType)) {
-      return await updateTeamMemberDirect(memberId, actingAdminId, patch);
+      const directRes = await updateTeamMemberDirect(memberId, actingAdminId, patch);
+      if (directRes.ok) invalidateTeamCache();
+      return directRes;
     }
     const data = (await res.json()) as {
       ok?: boolean;
@@ -310,13 +387,16 @@ export async function updateTeamMemberViaApi(
         error: data.error ?? `HTTP ${res.status}`,
       };
     }
+    invalidateTeamCache();
     return {
       ok: true,
       member: toClientUser(data.member),
       previousMember: data.previousMember ? toClientUser(data.previousMember) : undefined,
     };
   } catch {
-    return await updateTeamMemberDirect(memberId, actingAdminId, patch);
+    const directRes = await updateTeamMemberDirect(memberId, actingAdminId, patch);
+    if (directRes.ok) invalidateTeamCache();
+    return directRes;
   }
 }
 
@@ -335,7 +415,9 @@ export async function deleteTeamMemberViaApi(
     });
     const contentType = res.headers.get('content-type') || '';
     if (isUnavailableEndpointResponse(res, contentType)) {
-      return await deleteTeamMemberDirect(memberId, actingAdminId);
+      const directRes = await deleteTeamMemberDirect(memberId, actingAdminId);
+      if (directRes.ok) invalidateTeamCache();
+      return directRes;
     }
     const data = (await res.json()) as {
       ok?: boolean;
@@ -350,12 +432,15 @@ export async function deleteTeamMemberViaApi(
         error: data.error ?? `HTTP ${res.status}`,
       };
     }
+    invalidateTeamCache();
     return {
       ok: true,
       removedMember: data.removedMember ? toClientUser(data.removedMember) : undefined,
     };
   } catch {
-    return await deleteTeamMemberDirect(memberId, actingAdminId);
+    const directRes = await deleteTeamMemberDirect(memberId, actingAdminId);
+    if (directRes.ok) invalidateTeamCache();
+    return directRes;
   }
 }
 

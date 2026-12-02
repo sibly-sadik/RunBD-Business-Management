@@ -17,6 +17,7 @@ import {
   UserRole,
 } from '../types';
 import {
+  addDaysToYmd,
   clampDateToDhakaToday,
   extractPhoneCoreKey,
   getAuthoritativeDhakaTodayYmd,
@@ -29,6 +30,12 @@ import {
   sanitizePaidPackageName,
 } from './leadLogic';
 import { FALLBACK_GOOGLE_SHEETS_WEBHOOK_URL } from './sheetsSync';
+import {
+  AUDIT_LOGS_FRESHNESS_MS,
+  HistoryScopeRequest,
+  InFlightDeduplicator,
+  ROUTING_SETTINGS_FRESHNESS_MS,
+} from './supabaseQueryCache';
 
 export interface SupabaseLeadRow {
   id: string;
@@ -215,13 +222,15 @@ export function isSchemaMissingError(err: { code?: string; message?: string } | 
 export function rowToLead(row: SupabaseLeadRow): Lead {
   const collectorName = row.collector_name?.trim() || 'Unknown';
   const assignedAgentName = row.assigned_agent_name?.trim() || null;
+  const facebookLink = row.facebook_link ?? '';
   return {
     id: row.id,
     customerName: normalizeVehicleType(row.customer_name) || row.customer_name,
     phone: row.phone,
     rawPhone: row.raw_phone || row.phone,
-    facebookLink: row.facebook_link ?? '',
-    normalizedFacebookLink: row.facebook_normalized ?? '',
+    facebookLink,
+    normalizedFacebookLink:
+      row.facebook_normalized ?? (facebookLink ? normalizeFacebookUrl(facebookLink) : ''),
     notes: row.notes ?? '',
     collectorId: row.collector_id?.trim() || slugId('collector', collectorName) || 'collector-farhan',
     collectorName,
@@ -359,18 +368,28 @@ function toLegacySupabasePaidCustomerRow(
 }
 
 export function rowToContentPost(row: SupabaseContentPostRow): ContentPost {
+  const facebookLink = row.facebook_link ?? '';
+  const websiteLink = row.website_link ?? '';
+  const tiktokLink = row.tiktok_link ?? '';
+  const instagramLink = row.instagram_link ?? '';
+  const twitterLink = row.twitter_link ?? '';
   return {
     id: row.id,
-    facebookLink: row.facebook_link ?? '',
-    normalizedFacebookLink: row.facebook_normalized ?? '',
-    websiteLink: row.website_link ?? '',
-    normalizedWebsiteLink: row.website_normalized ?? '',
-    tiktokLink: row.tiktok_link ?? '',
-    normalizedTiktokLink: row.tiktok_normalized ?? '',
-    instagramLink: row.instagram_link ?? '',
-    normalizedInstagramLink: row.instagram_normalized ?? '',
-    twitterLink: row.twitter_link ?? '',
-    normalizedTwitterLink: row.twitter_normalized ?? '',
+    facebookLink,
+    normalizedFacebookLink:
+      row.facebook_normalized ?? (facebookLink ? normalizePostUrl(facebookLink) : ''),
+    websiteLink,
+    normalizedWebsiteLink:
+      row.website_normalized ?? (websiteLink ? normalizePostUrl(websiteLink) : ''),
+    tiktokLink,
+    normalizedTiktokLink:
+      row.tiktok_normalized ?? (tiktokLink ? normalizePostUrl(tiktokLink) : ''),
+    instagramLink,
+    normalizedInstagramLink:
+      row.instagram_normalized ?? (instagramLink ? normalizePostUrl(instagramLink) : ''),
+    twitterLink,
+    normalizedTwitterLink:
+      row.twitter_normalized ?? (twitterLink ? normalizePostUrl(twitterLink) : ''),
     note: row.title ?? '',
     posterId: row.poster_id?.trim() || 'poster-kawsar',
     posterName: row.poster_name?.trim() || 'Kawsar',
@@ -491,268 +510,47 @@ export function rowToSettings(row: SupabaseSettingsRow): AppSettings {
   };
 }
 
-export async function fetchBootstrapFromSupabase(
-  role: UserRole,
-  todayYmd: string
-): Promise<{
-  ok: boolean;
-  schemaMissing?: boolean;
-  leads?: Lead[];
-  callLogs?: CallLog[];
-  contentPosts?: ContentPost[];
-  paidCustomers?: PaidCustomer[];
-  duplicateAttempts?: DuplicateAttempt[];
-  auditLogs?: AuditLog[];
-  settings?: AppSettings;
-  settingsHasDisabledAgentsColumn?: boolean;
-  error?: string;
-}> {
-  try {
-    const isAdmin = role === 'admin';
+export const LEAD_SELECT_COLUMNS =
+  'id, customer_name, phone, facebook_link, notes, collector_id, collector_name, assigned_agent_id, assigned_agent_name, status, follow_up_at, last_call_notes, collected_date, created_at, updated_at';
 
-    const leadsQuery = isAdmin
-      ? supabase
-          .from('leads')
-          .select('*')
-          .order('created_at', { ascending: false })
-          .limit(2000)
-      : role === 'agent'
-      ? supabase
-          .from('leads')
-          .select('*')
-          .or(`collected_date.gte.${todayYmd},follow_up_at.not.is.null`)
-          .order('updated_at', { ascending: false })
-          .limit(1000)
-      : supabase
-          .from('leads')
-          .select('*')
-          .gte('collected_date', todayYmd)
-          .order('created_at', { ascending: false })
-          .limit(500);
+export const LEAD_DUP_CHECK_COLUMNS =
+  'id, customer_name, phone, facebook_link, collector_id, collector_name, assigned_agent_id, assigned_agent_name, status, follow_up_at, last_call_notes, collected_date, created_at, updated_at';
 
-    const callLogsQuery = isAdmin
-      ? supabase
-          .from('call_logs')
-          .select('*')
-          .order('created_at', { ascending: false })
-          .limit(2000)
-      : supabase
-          .from('call_logs')
-          .select('*')
-          .eq('call_date', todayYmd)
-          .order('created_at', { ascending: false })
-          .limit(500);
+export const CALL_LOG_SELECT_COLUMNS =
+  'id, lead_id, customer_name, phone, agent_id, agent_name, previous_status, new_status, notes, follow_up_at, created_at';
 
-    const postsQuery = isAdmin
-      ? supabase
-          .from('kawsar_posts')
-          .select('*')
-          .order('created_at', { ascending: false })
-          .limit(1000)
-      : supabase
-          .from('kawsar_posts')
-          .select('*')
-          .eq('posted_date', todayYmd)
-          .order('created_at', { ascending: false })
-          .limit(300);
+export const CALL_LOG_DEDUP_SELECT_COLUMNS =
+  'id, lead_id, phone, agent_id, agent_name, previous_status, call_date, created_at';
 
-    const paidQuery =
-      isAdmin || role === 'agent'
-        ? supabase
-            .from('paid_customers')
-            .select('*')
-            .order('renewal_date', { ascending: true })
-            .limit(1000)
-        : Promise.resolve({ data: [] as SupabasePaidCustomerRow[], error: null });
+export const PAID_CUSTOMER_SELECT_COLUMNS =
+  'id, lead_id, customer_name, phone, assigned_agent_id, assigned_agent_name, confirmed_date, renewal_date, renewal_status, last_renewed_at, package_name, notes, created_at, updated_at';
 
-    const dupQuery = isAdmin
-      ? supabase
-          .from('duplicate_attempts')
-          .select('*')
-          .order('created_at', { ascending: false })
-          .limit(500)
-      : supabase
-          .from('duplicate_attempts')
-          .select('*')
-          .eq('attempt_date', todayYmd)
-          .order('created_at', { ascending: false })
-          .limit(200);
+export const PAID_CUSTOMER_LEGACY_SELECT_COLUMNS =
+  'id, lead_id, customer_name, phone, assigned_agent_id, assigned_agent_name, confirmed_date, renewal_date, renewal_status, last_renewed_at, notes, created_at, updated_at';
 
-    const auditQuery = isAdmin
-      ? supabase
-          .from('audit_logs')
-          .select('*')
-          .order('created_at', { ascending: false })
-          .limit(300)
-      : Promise.resolve({ data: [] as SupabaseAuditLogRow[], error: null });
+export const KAWSAR_POST_SELECT_COLUMNS =
+  'id, title, facebook_link, website_link, tiktok_link, instagram_link, twitter_link, poster_id, poster_name, created_at';
 
-    const settingsQuery = supabase
-      .from('app_settings')
-      .select('*')
-      .eq('id', 'global')
-      .maybeSingle();
+export const KAWSAR_POST_LEGACY_SELECT_COLUMNS =
+  'id, title, facebook_link, website_link, poster_id, poster_name, created_at';
 
-    const [
-      leadsRes,
-      callLogsRes,
-      postsRes,
-      paidRes,
-      dupRes,
-      auditRes,
-      settingsRes,
-    ] = await Promise.all([
-      leadsQuery,
-      callLogsQuery,
-      postsQuery,
-      paidQuery,
-      dupQuery,
-      auditQuery,
-      settingsQuery,
-    ]);
+export const DUPLICATE_ATTEMPT_SELECT_COLUMNS =
+  'id, attempted_phone, attempted_fb, attempted_name, collector_id, collector_name, matched_by, existing_lead_id, existing_collector_name, existing_date, created_at';
 
-    if (leadsRes.error) {
-      return {
-        ok: false,
-        schemaMissing: isSchemaMissingError(leadsRes.error),
-        error: leadsRes.error.message,
-      };
-    }
+export const AUDIT_LOG_SELECT_COLUMNS =
+  'id, actor_id, actor_name, actor_role, action, details, created_at';
 
-    if (Array.isArray(postsRes.data) && postsRes.data.length > 0) {
-      const sample = postsRes.data[0] as Record<string, unknown>;
-      supabaseSupportsExtendedKawsarColumns =
-        'tiktok_link' in sample &&
-        'instagram_link' in sample &&
-        'twitter_link' in sample;
-    } else if (!postsRes.error && (role === 'poster' || role === 'admin')) {
-      const { data: sampleRows } = await supabase
-        .from('kawsar_posts')
-        .select('*')
-        .limit(1);
-      if (Array.isArray(sampleRows) && sampleRows.length > 0) {
-        const sample = sampleRows[0] as Record<string, unknown>;
-        supabaseSupportsExtendedKawsarColumns =
-          'tiktok_link' in sample &&
-          'instagram_link' in sample &&
-          'twitter_link' in sample;
-      }
-    }
+export const SETTINGS_SELECT_COLUMNS =
+  'id, auto_assign_enabled, round_robin_index, disabled_agents, google_sheets_webhook_url, call_script, last_synced_at, updated_at';
 
-    if (Array.isArray(paidRes.data) && paidRes.data.length > 0) {
-      const sample = paidRes.data[0] as Record<string, unknown>;
-      supabaseSupportsPaidPackageColumn = 'package_name' in sample;
-    }
+export const SETTINGS_LEGACY_SELECT_COLUMNS =
+  'id, auto_assign_enabled, round_robin_index, google_sheets_webhook_url, call_script, last_synced_at, updated_at';
 
-    return {
-      ok: true,
-      leads: ((leadsRes.data ?? []) as SupabaseLeadRow[]).map(rowToLead),
-      callLogs: ((callLogsRes.data ?? []) as SupabaseCallLogRow[]).map(rowToCallLog),
-      contentPosts: ((postsRes.data ?? []) as SupabaseContentPostRow[]).map(rowToContentPost),
-      paidCustomers: ((paidRes.data ?? []) as SupabasePaidCustomerRow[]).map(
-        rowToPaidCustomer
-      ),
-      duplicateAttempts: ((dupRes.data ?? []) as SupabaseDuplicateAttemptRow[]).map(
-        rowToDuplicateAttempt
-      ),
-      auditLogs: ((auditRes.data ?? []) as SupabaseAuditLogRow[]).map(rowToAuditLog),
-      settings: settingsRes.data
-        ? rowToSettings(settingsRes.data as SupabaseSettingsRow)
-        : undefined,
-      settingsHasDisabledAgentsColumn: Boolean(
-        settingsRes.data &&
-          'disabled_agents' in (settingsRes.data as Record<string, unknown>) &&
-          (settingsRes.data as Record<string, unknown>).disabled_agents !== undefined
-      ),
-    };
-  } catch (err) {
-    return {
-      ok: false,
-      error: err instanceof Error ? err.message : 'Supabase connection error.',
-    };
-  }
-}
+export const SETTINGS_ROUTING_SELECT_COLUMNS =
+  'auto_assign_enabled, round_robin_index, disabled_agents';
 
-export async function checkLeadDuplicateInSupabase(
-  rawPhone: string,
-  rawFacebookLink: string,
-  options?: { excludeLeadId?: string }
-): Promise<{
-  ok: boolean;
-  isDuplicate: boolean;
-  matchedBy?: 'phone' | 'facebook';
-  existingLead?: Lead;
-  schemaMissing?: boolean;
-  error?: string;
-}> {
-  const excludeId = options?.excludeLeadId?.trim();
-  try {
-    const phoneNorm = normalizeBdPhone(rawPhone);
-    if (phoneNorm) {
-      let query = supabase
-        .from('leads')
-        .select('*')
-        .eq('phone_normalized', phoneNorm);
-      if (excludeId) {
-        query = query.neq('id', excludeId);
-      }
-      const { data, error } = await query.limit(1).maybeSingle();
-
-      if (error) {
-        return {
-          ok: false,
-          isDuplicate: false,
-          schemaMissing: isSchemaMissingError(error),
-          error: error.message,
-        };
-      }
-      if (data) {
-        return {
-          ok: true,
-          isDuplicate: true,
-          matchedBy: 'phone',
-          existingLead: rowToLead(data as SupabaseLeadRow),
-        };
-      }
-    }
-
-    const fbNorm = normalizeFacebookUrl(rawFacebookLink);
-    if (fbNorm) {
-      let query = supabase
-        .from('leads')
-        .select('*')
-        .eq('facebook_normalized', fbNorm);
-      if (excludeId) {
-        query = query.neq('id', excludeId);
-      }
-      const { data, error } = await query.limit(1).maybeSingle();
-
-      if (error) {
-        return {
-          ok: false,
-          isDuplicate: false,
-          schemaMissing: isSchemaMissingError(error),
-          error: error.message,
-        };
-      }
-      if (data) {
-        return {
-          ok: true,
-          isDuplicate: true,
-          matchedBy: 'facebook',
-          existingLead: rowToLead(data as SupabaseLeadRow),
-        };
-      }
-    }
-
-    return { ok: true, isDuplicate: false };
-  } catch (err) {
-    return {
-      ok: false,
-      isDuplicate: false,
-      error: err instanceof Error ? err.message : 'Supabase duplicate check failed.',
-    };
-  }
-}
+export const SETTINGS_ROUTING_LEGACY_SELECT_COLUMNS =
+  'auto_assign_enabled, round_robin_index';
 
 const KAWSAR_POST_LEGACY_NORM_COLUMNS = [
   'facebook_normalized',
@@ -768,9 +566,790 @@ const KAWSAR_POST_EXTENDED_NORM_COLUMNS = [
 ] as const;
 
 let supabaseSupportsExtendedKawsarColumns: boolean | null = null;
+let supabaseSupportsDisabledAgentsColumn: boolean | null = null;
 
 export function resetSupabaseKawsarColumnCacheForTest(): void {
   supabaseSupportsExtendedKawsarColumns = null;
+  supabaseSupportsPaidPackageColumn = null;
+  supabaseSupportsDisabledAgentsColumn = null;
+}
+
+/**
+ * Builds a safely quoted PostgREST `.or(...)` filter string from column/value equality pairs.
+ */
+export function buildPostgrestEqOrFilter(
+  conditions: Array<{ column: string; value: string }>
+): string {
+  const seen = new Set<string>();
+  const parts: string[] = [];
+  for (const cond of conditions) {
+    const col = cond.column.trim();
+    const val = cond.value.trim();
+    if (!col || !val) continue;
+    const dedupKey = `${col}\u0000${val}`;
+    if (seen.has(dedupKey)) continue;
+    seen.add(dedupKey);
+    const escaped = val.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+    parts.push(`${col}.eq."${escaped}"`);
+  }
+  return parts.join(',');
+}
+
+const queryDeduplicator = new InFlightDeduplicator();
+
+let routingSettingsCache: {
+  fetchedAt: number;
+  value: {
+    autoAssignEnabled: boolean;
+    roundRobinIndex: number;
+    disabledAgentIds: string[];
+    hasDisabledAgentsColumn: boolean;
+  };
+} | null = null;
+
+export function invalidateRoutingSettingsCache(): void {
+  routingSettingsCache = null;
+}
+
+let auditLogsCache: {
+  fetchedAt: number;
+  limit: number;
+  logs: AuditLog[];
+} | null = null;
+
+export function invalidateAuditLogsCache(): void {
+  auditLogsCache = null;
+}
+
+async function queryKawsarPostsWithFallback<T>(
+  buildQuery: (columns: string) => PromiseLike<{
+    data: T[] | null;
+    error: { code?: string; message?: string } | null;
+  }>
+): Promise<{
+  data: T[] | null;
+  error: { code?: string; message?: string } | null;
+}> {
+  const primaryCols =
+    supabaseSupportsExtendedKawsarColumns === false
+      ? KAWSAR_POST_LEGACY_SELECT_COLUMNS
+      : KAWSAR_POST_SELECT_COLUMNS;
+
+  const res = await buildQuery(primaryCols);
+  if (
+    res.error &&
+    supabaseSupportsExtendedKawsarColumns !== false &&
+    (isMissingColumnError(res.error, 'tiktok_link') ||
+      isMissingColumnError(res.error, 'instagram_link') ||
+      isMissingColumnError(res.error, 'twitter_link'))
+  ) {
+    supabaseSupportsExtendedKawsarColumns = false;
+    return await buildQuery(KAWSAR_POST_LEGACY_SELECT_COLUMNS);
+  }
+  if (!res.error && primaryCols === KAWSAR_POST_SELECT_COLUMNS) {
+    supabaseSupportsExtendedKawsarColumns = true;
+  }
+  return res;
+}
+
+async function queryPaidCustomersWithFallback(
+  limitCount: number
+): Promise<{
+  data: SupabasePaidCustomerRow[] | null;
+  error: { code?: string; message?: string } | null;
+}> {
+  const primaryCols =
+    supabaseSupportsPaidPackageColumn === false
+      ? PAID_CUSTOMER_LEGACY_SELECT_COLUMNS
+      : PAID_CUSTOMER_SELECT_COLUMNS;
+
+  const res = await supabase
+    .from('paid_customers')
+    .select(primaryCols)
+    .order('renewal_date', { ascending: true })
+    .limit(limitCount);
+
+  if (
+    res.error &&
+    supabaseSupportsPaidPackageColumn !== false &&
+    isMissingColumnError(res.error, 'package_name')
+  ) {
+    supabaseSupportsPaidPackageColumn = false;
+    const legacyRes = await supabase
+      .from('paid_customers')
+      .select(PAID_CUSTOMER_LEGACY_SELECT_COLUMNS)
+      .order('renewal_date', { ascending: true })
+      .limit(limitCount);
+    return {
+      data: (legacyRes.data as SupabasePaidCustomerRow[] | null) ?? null,
+      error: legacyRes.error,
+    };
+  }
+  if (!res.error && primaryCols === PAID_CUSTOMER_SELECT_COLUMNS) {
+    supabaseSupportsPaidPackageColumn = true;
+  }
+  return {
+    data: (res.data as SupabasePaidCustomerRow[] | null) ?? null,
+    error: res.error,
+  };
+}
+
+async function queryGlobalSettingsWithFallback(): Promise<{
+  data: Partial<SupabaseSettingsRow> | null;
+  error: { code?: string; message?: string } | null;
+}> {
+  const primaryCols =
+    supabaseSupportsDisabledAgentsColumn === false
+      ? SETTINGS_LEGACY_SELECT_COLUMNS
+      : SETTINGS_SELECT_COLUMNS;
+
+  const res = await supabase
+    .from('app_settings')
+    .select(primaryCols)
+    .eq('id', 'global')
+    .maybeSingle();
+
+  if (
+    res.error &&
+    supabaseSupportsDisabledAgentsColumn !== false &&
+    isMissingColumnError(res.error, 'disabled_agents')
+  ) {
+    supabaseSupportsDisabledAgentsColumn = false;
+    const legacyRes = await supabase
+      .from('app_settings')
+      .select(SETTINGS_LEGACY_SELECT_COLUMNS)
+      .eq('id', 'global')
+      .maybeSingle();
+    return {
+      data: (legacyRes.data as Partial<SupabaseSettingsRow> | null) ?? null,
+      error: legacyRes.error,
+    };
+  }
+  if (!res.error && primaryCols === SETTINGS_SELECT_COLUMNS) {
+    supabaseSupportsDisabledAgentsColumn = true;
+  }
+  return {
+    data: (res.data as Partial<SupabaseSettingsRow> | null) ?? null,
+    error: res.error,
+  };
+}
+
+export async function fetchBootstrapFromSupabase(
+  role: UserRole,
+  todayYmd: string,
+  options?: { scope?: 'today' | 'all' }
+): Promise<{
+  ok: boolean;
+  scope?: 'today' | 'all';
+  schemaMissing?: boolean;
+  leads?: Lead[];
+  callLogs?: CallLog[];
+  contentPosts?: ContentPost[];
+  paidCustomers?: PaidCustomer[];
+  duplicateAttempts?: DuplicateAttempt[];
+  auditLogs?: AuditLog[];
+  settings?: AppSettings;
+  settingsHasDisabledAgentsColumn?: boolean;
+  error?: string;
+}> {
+  const scope: 'today' | 'all' =
+    role === 'admin' && options?.scope === 'all' ? 'all' : 'today';
+
+  return queryDeduplicator.run(`bootstrap:${role}:${todayYmd}:${scope}`, async () => {
+    try {
+      const isAdmin = role === 'admin';
+      const needsLeads = isAdmin || role === 'agent' || role === 'collector';
+      const needsCallLogs = isAdmin || role === 'agent';
+      const needsPosts = isAdmin || role === 'poster';
+      const needsPaid = isAdmin || role === 'agent';
+      const needsDuplicates = isAdmin || role === 'collector';
+      const needsAudit = isAdmin && scope === 'all';
+
+      const leadsQuery = !needsLeads
+        ? Promise.resolve({
+            data: undefined as SupabaseLeadRow[] | undefined,
+            error: null as { code?: string; message?: string } | null,
+          })
+        : isAdmin && scope === 'all'
+        ? supabase
+            .from('leads')
+            .select(LEAD_SELECT_COLUMNS)
+            .order('created_at', { ascending: false })
+            .limit(2000)
+        : isAdmin
+        ? supabase
+            .from('leads')
+            .select(LEAD_SELECT_COLUMNS)
+            .or(`collected_date.gte.${todayYmd},follow_up_at.not.is.null,status.eq.Pending`)
+            .order('created_at', { ascending: false })
+            .limit(800)
+        : role === 'agent'
+        ? supabase
+            .from('leads')
+            .select(LEAD_SELECT_COLUMNS)
+            .or(`collected_date.gte.${todayYmd},follow_up_at.not.is.null`)
+            .order('updated_at', { ascending: false })
+            .limit(1000)
+        : supabase
+            .from('leads')
+            .select(LEAD_SELECT_COLUMNS)
+            .gte('collected_date', todayYmd)
+            .order('created_at', { ascending: false })
+            .limit(500);
+
+      const callLogsQuery = !needsCallLogs
+        ? Promise.resolve({
+            data: undefined as SupabaseCallLogRow[] | undefined,
+            error: null as { code?: string; message?: string } | null,
+          })
+        : isAdmin && scope === 'all'
+        ? supabase
+            .from('call_logs')
+            .select(CALL_LOG_SELECT_COLUMNS)
+            .order('created_at', { ascending: false })
+            .limit(2000)
+        : supabase
+            .from('call_logs')
+            .select(CALL_LOG_SELECT_COLUMNS)
+            .eq('call_date', todayYmd)
+            .order('created_at', { ascending: false })
+            .limit(isAdmin ? 800 : 500);
+
+      const postsQuery = !needsPosts
+        ? Promise.resolve({
+            data: undefined as SupabaseContentPostRow[] | undefined,
+            error: null as { code?: string; message?: string } | null,
+          })
+        : queryKawsarPostsWithFallback<SupabaseContentPostRow>((cols) => {
+            const base = supabase.from('kawsar_posts').select(cols);
+            if (isAdmin && scope === 'all') {
+              return base.order('created_at', { ascending: false }).limit(1000) as unknown as PromiseLike<{
+                data: SupabaseContentPostRow[] | null;
+                error: { code?: string; message?: string } | null;
+              }>;
+            }
+            return base
+              .eq('posted_date', todayYmd)
+              .order('created_at', { ascending: false })
+              .limit(300) as unknown as PromiseLike<{
+              data: SupabaseContentPostRow[] | null;
+              error: { code?: string; message?: string } | null;
+            }>;
+          });
+
+      const paidQuery = !needsPaid
+        ? Promise.resolve({
+            data: undefined as SupabasePaidCustomerRow[] | undefined,
+            error: null as { code?: string; message?: string } | null,
+          })
+        : queryPaidCustomersWithFallback(1000);
+
+      const dupQuery = !needsDuplicates
+        ? Promise.resolve({
+            data: undefined as SupabaseDuplicateAttemptRow[] | undefined,
+            error: null as { code?: string; message?: string } | null,
+          })
+        : isAdmin && scope === 'all'
+        ? supabase
+            .from('duplicate_attempts')
+            .select(DUPLICATE_ATTEMPT_SELECT_COLUMNS)
+            .order('created_at', { ascending: false })
+            .limit(500)
+        : supabase
+            .from('duplicate_attempts')
+            .select(DUPLICATE_ATTEMPT_SELECT_COLUMNS)
+            .eq('attempt_date', todayYmd)
+            .order('created_at', { ascending: false })
+            .limit(200);
+
+      const auditQuery = !needsAudit
+        ? Promise.resolve({
+            data: undefined as SupabaseAuditLogRow[] | undefined,
+            error: null as { code?: string; message?: string } | null,
+          })
+        : supabase
+            .from('audit_logs')
+            .select(AUDIT_LOG_SELECT_COLUMNS)
+            .order('created_at', { ascending: false })
+            .limit(300);
+
+      const settingsQuery = queryGlobalSettingsWithFallback();
+
+      const [
+        leadsRes,
+        callLogsRes,
+        postsRes,
+        paidRes,
+        dupRes,
+        auditRes,
+        settingsRes,
+      ] = await Promise.all([
+        leadsQuery,
+        callLogsQuery,
+        postsQuery,
+        paidQuery,
+        dupQuery,
+        auditQuery,
+        settingsQuery,
+      ]);
+
+      const primaryErr = leadsRes.error || (role === 'poster' ? postsRes.error : null);
+      if (primaryErr) {
+        return {
+          ok: false,
+          scope,
+          schemaMissing: isSchemaMissingError(primaryErr),
+          error: primaryErr.message,
+        };
+      }
+
+      const hasDisabledColumn = Boolean(
+        settingsRes.data &&
+          'disabled_agents' in (settingsRes.data as Record<string, unknown>) &&
+          (settingsRes.data as Record<string, unknown>).disabled_agents !== undefined
+      );
+
+      if (settingsRes.data) {
+        routingSettingsCache = {
+          fetchedAt: Date.now(),
+          value: {
+            autoAssignEnabled: Boolean(settingsRes.data.auto_assign_enabled),
+            roundRobinIndex: Number(settingsRes.data.round_robin_index) || 0,
+            disabledAgentIds: sanitizeDisabledAgentIds(settingsRes.data.disabled_agents),
+            hasDisabledAgentsColumn: hasDisabledColumn,
+          },
+        };
+      }
+
+      if (Array.isArray(auditRes.data)) {
+        auditLogsCache = {
+          fetchedAt: Date.now(),
+          limit: 300,
+          logs: (auditRes.data as SupabaseAuditLogRow[]).map(rowToAuditLog),
+        };
+      }
+
+      return {
+        ok: true,
+        scope,
+        leads: Array.isArray(leadsRes.data)
+          ? (leadsRes.data as SupabaseLeadRow[]).map(rowToLead)
+          : undefined,
+        callLogs: Array.isArray(callLogsRes.data)
+          ? (callLogsRes.data as SupabaseCallLogRow[]).map(rowToCallLog)
+          : undefined,
+        contentPosts: Array.isArray(postsRes.data)
+          ? (postsRes.data as SupabaseContentPostRow[]).map(rowToContentPost)
+          : undefined,
+        paidCustomers: Array.isArray(paidRes.data)
+          ? (paidRes.data as SupabasePaidCustomerRow[]).map(rowToPaidCustomer)
+          : undefined,
+        duplicateAttempts: Array.isArray(dupRes.data)
+          ? (dupRes.data as SupabaseDuplicateAttemptRow[]).map(rowToDuplicateAttempt)
+          : undefined,
+        auditLogs: Array.isArray(auditRes.data)
+          ? (auditRes.data as SupabaseAuditLogRow[]).map(rowToAuditLog)
+          : undefined,
+        settings: settingsRes.data
+          ? rowToSettings(settingsRes.data as SupabaseSettingsRow)
+          : undefined,
+        settingsHasDisabledAgentsColumn: hasDisabledColumn,
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        scope,
+        error: err instanceof Error ? err.message : 'Supabase connection error.',
+      };
+    }
+  });
+}
+
+export async function fetchHistoricalScopeFromSupabase(
+  req: HistoryScopeRequest,
+  todayYmd: string
+): Promise<{
+  ok: boolean;
+  leads?: Lead[];
+  callLogs?: CallLog[];
+  contentPosts?: ContentPost[];
+  duplicateAttempts?: DuplicateAttempt[];
+  error?: string;
+}> {
+  const dedupKey =
+    req.kind === 'custom'
+      ? `history:custom:${req.startDate}:${req.endDate}`
+      : req.kind === 'date'
+      ? `history:date:${req.date}`
+      : `history:${req.kind}`;
+
+  return queryDeduplicator.run(dedupKey, async () => {
+    try {
+      if (req.kind === 'kawsar_all') {
+        const postsRes = await queryKawsarPostsWithFallback<SupabaseContentPostRow>((cols) =>
+          supabase
+            .from('kawsar_posts')
+            .select(cols)
+            .order('created_at', { ascending: false })
+            .limit(1000) as unknown as PromiseLike<{
+            data: SupabaseContentPostRow[] | null;
+            error: { code?: string; message?: string } | null;
+          }>
+        );
+        if (postsRes.error) {
+          return { ok: false, error: postsRes.error.message };
+        }
+        return {
+          ok: true,
+          contentPosts: ((postsRes.data ?? []) as SupabaseContentPostRow[]).map(rowToContentPost),
+        };
+      }
+
+      let startYmd: string | null = null;
+      let endYmd: string | null = null;
+      if (req.kind === 'week') {
+        startYmd = addDaysToYmd(todayYmd, -6);
+        endYmd = todayYmd;
+      } else if (req.kind === 'month') {
+        startYmd = `${todayYmd.slice(0, 7)}-01`;
+        endYmd = todayYmd;
+      } else if (req.kind === 'date') {
+        startYmd = req.date.trim();
+        endYmd = req.date.trim();
+      } else if (req.kind === 'custom') {
+        const a = req.startDate.trim();
+        const b = req.endDate.trim();
+        if (a && b) {
+          startYmd = a <= b ? a : b;
+          endYmd = a <= b ? b : a;
+        } else {
+          startYmd = a || null;
+          endYmd = b || null;
+        }
+      }
+
+      let leadsQ = supabase.from('leads').select(LEAD_SELECT_COLUMNS);
+      if (startYmd) leadsQ = leadsQ.gte('collected_date', startYmd);
+      if (endYmd) leadsQ = leadsQ.lte('collected_date', endYmd);
+      const leadsPromise = leadsQ.order('created_at', { ascending: false }).limit(2000);
+
+      let logsQ = supabase.from('call_logs').select(CALL_LOG_SELECT_COLUMNS);
+      if (startYmd) logsQ = logsQ.gte('call_date', startYmd);
+      if (endYmd) logsQ = logsQ.lte('call_date', endYmd);
+      const logsPromise = logsQ.order('created_at', { ascending: false }).limit(2000);
+
+      const postsPromise = queryKawsarPostsWithFallback<SupabaseContentPostRow>((cols) => {
+        let q = supabase.from('kawsar_posts').select(cols);
+        if (startYmd) q = q.gte('posted_date', startYmd);
+        if (endYmd) q = q.lte('posted_date', endYmd);
+        return q.order('created_at', { ascending: false }).limit(1000) as unknown as PromiseLike<{
+          data: SupabaseContentPostRow[] | null;
+          error: { code?: string; message?: string } | null;
+        }>;
+      });
+
+      let dupQ = supabase.from('duplicate_attempts').select(DUPLICATE_ATTEMPT_SELECT_COLUMNS);
+      if (startYmd) dupQ = dupQ.gte('attempt_date', startYmd);
+      if (endYmd) dupQ = dupQ.lte('attempt_date', endYmd);
+      const dupPromise = dupQ.order('created_at', { ascending: false }).limit(500);
+
+      const [leadsRes, logsRes, postsRes, dupRes] = await Promise.all([
+        leadsPromise,
+        logsPromise,
+        postsPromise,
+        dupPromise,
+      ]);
+
+      if (leadsRes.error) {
+        return { ok: false, error: leadsRes.error.message };
+      }
+
+      return {
+        ok: true,
+        leads: ((leadsRes.data ?? []) as SupabaseLeadRow[]).map(rowToLead),
+        callLogs: Array.isArray(logsRes.data)
+          ? (logsRes.data as SupabaseCallLogRow[]).map(rowToCallLog)
+          : undefined,
+        contentPosts: Array.isArray(postsRes.data)
+          ? (postsRes.data as SupabaseContentPostRow[]).map(rowToContentPost)
+          : undefined,
+        duplicateAttempts: Array.isArray(dupRes.data)
+          ? (dupRes.data as SupabaseDuplicateAttemptRow[]).map(rowToDuplicateAttempt)
+          : undefined,
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        error: err instanceof Error ? err.message : 'Failed to load historical Supabase scope.',
+      };
+    }
+  });
+}
+
+export async function fetchAuditLogsFromSupabase(
+  limitCount = 200,
+  options?: { force?: boolean }
+): Promise<{ ok: boolean; auditLogs?: AuditLog[]; error?: string }> {
+  const now = Date.now();
+  if (
+    !options?.force &&
+    auditLogsCache &&
+    auditLogsCache.limit >= limitCount &&
+    now - auditLogsCache.fetchedAt < AUDIT_LOGS_FRESHNESS_MS
+  ) {
+    return { ok: true, auditLogs: auditLogsCache.logs };
+  }
+
+  return queryDeduplicator.run(`audit_logs:${limitCount}`, async () => {
+    try {
+      const { data, error } = await supabase
+        .from('audit_logs')
+        .select(AUDIT_LOG_SELECT_COLUMNS)
+        .order('created_at', { ascending: false })
+        .limit(limitCount);
+
+      if (error) {
+        return { ok: false, error: error.message };
+      }
+
+      const logs = ((data ?? []) as SupabaseAuditLogRow[]).map(rowToAuditLog);
+      auditLogsCache = {
+        fetchedAt: Date.now(),
+        limit: limitCount,
+        logs,
+      };
+      return { ok: true, auditLogs: logs };
+    } catch (err) {
+      return {
+        ok: false,
+        error: err instanceof Error ? err.message : 'Failed to fetch audit logs from Supabase.',
+      };
+    }
+  });
+}
+
+export async function fetchRoutingSettingsFromSupabase(options?: {
+  force?: boolean;
+}): Promise<{
+  autoAssignEnabled: boolean;
+  roundRobinIndex: number;
+  disabledAgentIds: string[];
+  hasDisabledAgentsColumn: boolean;
+} | null> {
+  const now = Date.now();
+  if (
+    !options?.force &&
+    routingSettingsCache &&
+    now - routingSettingsCache.fetchedAt < ROUTING_SETTINGS_FRESHNESS_MS
+  ) {
+    return routingSettingsCache.value;
+  }
+
+  return queryDeduplicator.run('settings:routing', async () => {
+    try {
+      const primaryCols =
+        supabaseSupportsDisabledAgentsColumn === false
+          ? SETTINGS_ROUTING_LEGACY_SELECT_COLUMNS
+          : SETTINGS_ROUTING_SELECT_COLUMNS;
+
+      const primaryRes = await supabase
+        .from('app_settings')
+        .select(primaryCols)
+        .eq('id', 'global')
+        .maybeSingle();
+
+      let data: Partial<SupabaseSettingsRow> | null =
+        (primaryRes.data as Partial<SupabaseSettingsRow> | null) ?? null;
+      let error = primaryRes.error;
+
+      if (
+        error &&
+        supabaseSupportsDisabledAgentsColumn !== false &&
+        isMissingColumnError(error, 'disabled_agents')
+      ) {
+        supabaseSupportsDisabledAgentsColumn = false;
+        const legacyRes = await supabase
+          .from('app_settings')
+          .select(SETTINGS_ROUTING_LEGACY_SELECT_COLUMNS)
+          .eq('id', 'global')
+          .maybeSingle();
+        data = (legacyRes.data as Partial<SupabaseSettingsRow> | null) ?? null;
+        error = legacyRes.error;
+      }
+
+      if (error || !data) return null;
+      if (primaryCols === SETTINGS_ROUTING_SELECT_COLUMNS) {
+        supabaseSupportsDisabledAgentsColumn = true;
+      }
+
+      const row = data;
+      const value = {
+        autoAssignEnabled: Boolean(row.auto_assign_enabled),
+        roundRobinIndex: Math.max(0, Math.floor(Number(row.round_robin_index) || 0)),
+        disabledAgentIds: sanitizeDisabledAgentIds(row.disabled_agents),
+        hasDisabledAgentsColumn:
+          'disabled_agents' in (row as Record<string, unknown>) &&
+          row.disabled_agents !== undefined,
+      };
+      routingSettingsCache = { fetchedAt: Date.now(), value };
+      return value;
+    } catch {
+      return null;
+    }
+  });
+}
+
+export async function checkLeadDuplicateInSupabase(
+  rawPhone: string,
+  rawFacebookLink: string,
+  options?: { excludeLeadId?: string }
+): Promise<{
+  ok: boolean;
+  isDuplicate: boolean;
+  matchedBy?: 'phone' | 'facebook';
+  existingLead?: Lead;
+  schemaMissing?: boolean;
+  error?: string;
+}> {
+  const excludeId = options?.excludeLeadId?.trim();
+  const phoneNorm = normalizeBdPhone(rawPhone);
+  const fbNorm = normalizeFacebookUrl(rawFacebookLink);
+
+  if (!phoneNorm && !fbNorm) {
+    return { ok: true, isDuplicate: false };
+  }
+
+  try {
+    const conditions: Array<{ column: string; value: string }> = [];
+    if (phoneNorm) conditions.push({ column: 'phone_normalized', value: phoneNorm });
+    if (fbNorm) conditions.push({ column: 'facebook_normalized', value: fbNorm });
+
+    let query = supabase.from('leads').select(LEAD_DUP_CHECK_COLUMNS);
+    if (conditions.length === 1) {
+      query = query.eq(conditions[0].column, conditions[0].value);
+    } else {
+      query = query.or(buildPostgrestEqOrFilter(conditions));
+    }
+    if (excludeId) {
+      query = query.neq('id', excludeId);
+    }
+    const { data, error } = await query.limit(1).maybeSingle();
+
+    if (error) {
+      return {
+        ok: false,
+        isDuplicate: false,
+        schemaMissing: isSchemaMissingError(error),
+        error: error.message,
+      };
+    }
+    if (data) {
+      const existingLead = rowToLead(data as SupabaseLeadRow);
+      const existingPhoneNorm = normalizeBdPhone(existingLead.phone);
+      const matchedBy: 'phone' | 'facebook' =
+        phoneNorm && existingPhoneNorm === phoneNorm ? 'phone' : 'facebook';
+      return {
+        ok: true,
+        isDuplicate: true,
+        matchedBy,
+        existingLead,
+      };
+    }
+
+    return { ok: true, isDuplicate: false };
+  } catch (err) {
+    return {
+      ok: false,
+      isDuplicate: false,
+      error: err instanceof Error ? err.message : 'Supabase duplicate check failed.',
+    };
+  }
+}
+
+export async function checkLeadsBatchDuplicateInSupabase(
+  candidates: Array<{ phone: string; facebookLink: string }>
+): Promise<{
+  ok: boolean;
+  byPhone: Map<string, Lead>;
+  byFacebook: Map<string, Lead>;
+  error?: string;
+}> {
+  const byPhone = new Map<string, Lead>();
+  const byFacebook = new Map<string, Lead>();
+  if (candidates.length === 0) {
+    return { ok: true, byPhone, byFacebook };
+  }
+
+  const phoneNorms = Array.from(
+    new Set(candidates.map((c) => normalizeBdPhone(c.phone)).filter((v): v is string => Boolean(v)))
+  );
+  const fbNorms = Array.from(
+    new Set(candidates.map((c) => normalizeFacebookUrl(c.facebookLink)).filter(Boolean))
+  );
+
+  if (phoneNorms.length === 0 && fbNorms.length === 0) {
+    return { ok: true, byPhone, byFacebook };
+  }
+
+  try {
+    const CHUNK = 100;
+    const ops: Array<PromiseLike<{ data: SupabaseLeadRow[] | null; error: { message: string } | null }>> = [];
+
+    for (let i = 0; i < phoneNorms.length; i += CHUNK) {
+      const slice = phoneNorms.slice(i, i + CHUNK);
+      ops.push(
+        supabase
+          .from('leads')
+          .select(LEAD_DUP_CHECK_COLUMNS)
+          .in('phone_normalized', slice) as unknown as PromiseLike<{
+          data: SupabaseLeadRow[] | null;
+          error: { message: string } | null;
+        }>
+      );
+    }
+
+    for (let i = 0; i < fbNorms.length; i += CHUNK) {
+      const slice = fbNorms.slice(i, i + CHUNK);
+      ops.push(
+        supabase
+          .from('leads')
+          .select(LEAD_DUP_CHECK_COLUMNS)
+          .in('facebook_normalized', slice) as unknown as PromiseLike<{
+          data: SupabaseLeadRow[] | null;
+          error: { message: string } | null;
+        }>
+      );
+    }
+
+    const results = await Promise.all(ops);
+    const firstErr = results.find((r) => r.error)?.error;
+    if (firstErr) {
+      return { ok: false, byPhone, byFacebook, error: firstErr.message };
+    }
+
+    for (const res of results) {
+      for (const row of res.data ?? []) {
+        const lead = rowToLead(row);
+        const pNorm = normalizeBdPhone(lead.phone);
+        if (pNorm && !byPhone.has(pNorm)) {
+          byPhone.set(pNorm, lead);
+        }
+        const fNorm = lead.normalizedFacebookLink || normalizeFacebookUrl(lead.facebookLink);
+        if (fNorm && !byFacebook.has(fNorm)) {
+          byFacebook.set(fNorm, lead);
+        }
+      }
+    }
+
+    return { ok: true, byPhone, byFacebook };
+  } catch (err) {
+    return {
+      ok: false,
+      byPhone,
+      byFacebook,
+      error: err instanceof Error ? err.message : 'Batch duplicate lookup failed.',
+    };
+  }
 }
 
 export async function checkPostDuplicateInSupabase(
@@ -796,53 +1375,79 @@ export async function checkPostDuplicateInSupabase(
       { field: 'Twitter Link' as PostLinkField, norm: rawTwitterLink.trim() ? normalizePostUrl(rawTwitterLink) : '' },
     ].filter((t) => Boolean(t.norm));
 
-    const normCols =
-      supabaseSupportsExtendedKawsarColumns === false
+    if (targets.length === 0) {
+      return { ok: true, isDuplicate: false };
+    }
+
+    const runLookup = async (useLegacyCols: boolean) => {
+      const normCols = useLegacyCols
         ? KAWSAR_POST_LEGACY_NORM_COLUMNS
         : KAWSAR_POST_EXTENDED_NORM_COLUMNS;
+      const selectCols = useLegacyCols
+        ? KAWSAR_POST_LEGACY_SELECT_COLUMNS
+        : KAWSAR_POST_SELECT_COLUMNS;
 
-    for (const target of targets) {
-      const results = await Promise.all(
-        normCols.map((col) =>
-          supabase
-            .from('kawsar_posts')
-            .select('*')
-            .eq(col, target.norm)
-            .limit(1)
-            .maybeSingle()
-        )
-      );
-
-      for (let i = 0; i < results.length; i++) {
-        const res = results[i];
-        const col = normCols[i];
-        if (res.error) {
-          if (isMissingColumnError(res.error, col)) {
-            if (
-              col === 'tiktok_normalized' ||
-              col === 'instagram_normalized' ||
-              col === 'twitter_normalized'
-            ) {
-              supabaseSupportsExtendedKawsarColumns = false;
-            }
-            continue;
-          }
-          return {
-            ok: false,
-            isDuplicate: false,
-            schemaMissing: isSchemaMissingError(res.error),
-            error: res.error.message,
-          };
-        }
-        if (res.data) {
-          return {
-            ok: true,
-            isDuplicate: true,
-            matchedField: target.field,
-            existingPost: rowToContentPost(res.data as SupabaseContentPostRow),
-          };
+      const conditions: Array<{ column: string; value: string }> = [];
+      for (const target of targets) {
+        for (const col of normCols) {
+          conditions.push({ column: col, value: target.norm });
         }
       }
+
+      const orFilter = buildPostgrestEqOrFilter(conditions);
+      return supabase
+        .from('kawsar_posts')
+        .select(selectCols)
+        .or(orFilter)
+        .limit(1)
+        .maybeSingle();
+    };
+
+    const preferLegacy = supabaseSupportsExtendedKawsarColumns === false;
+    let res = await runLookup(preferLegacy);
+
+    if (
+      res.error &&
+      !preferLegacy &&
+      (isMissingColumnError(res.error, 'tiktok_normalized') ||
+        isMissingColumnError(res.error, 'instagram_normalized') ||
+        isMissingColumnError(res.error, 'twitter_normalized') ||
+        isMissingColumnError(res.error, 'tiktok_link') ||
+        isMissingColumnError(res.error, 'instagram_link') ||
+        isMissingColumnError(res.error, 'twitter_link'))
+    ) {
+      supabaseSupportsExtendedKawsarColumns = false;
+      res = await runLookup(true);
+    }
+
+    if (res.error) {
+      return {
+        ok: false,
+        isDuplicate: false,
+        schemaMissing: isSchemaMissingError(res.error),
+        error: res.error.message,
+      };
+    }
+
+    if (res.data) {
+      const existingPost = rowToContentPost(res.data as unknown as SupabaseContentPostRow);
+      const existingNorms = new Set(
+        [
+          existingPost.normalizedFacebookLink,
+          existingPost.normalizedWebsiteLink,
+          existingPost.normalizedTiktokLink,
+          existingPost.normalizedInstagramLink,
+          existingPost.normalizedTwitterLink,
+        ].filter(Boolean)
+      );
+      const matchedTarget =
+        targets.find((t) => existingNorms.has(t.norm)) ?? targets[0];
+      return {
+        ok: true,
+        isDuplicate: true,
+        matchedField: matchedTarget.field,
+        existingPost,
+      };
     }
 
     return { ok: true, isDuplicate: false };
@@ -857,7 +1462,8 @@ export async function checkPostDuplicateInSupabase(
 
 export async function createLeadInSupabase(
   lead: Lead,
-  nextRoundRobinIndex: number
+  nextRoundRobinIndex: number,
+  options?: { skipDuplicateCheck?: boolean }
 ): Promise<{
   ok: boolean;
   isDuplicate?: boolean;
@@ -865,17 +1471,19 @@ export async function createLeadInSupabase(
   existingLead?: Lead;
   error?: string;
 }> {
-  const dup = await checkLeadDuplicateInSupabase(
-    lead.phone || lead.rawPhone,
-    lead.facebookLink
-  );
-  if (dup.ok && dup.isDuplicate && dup.existingLead) {
-    return {
-      ok: false,
-      isDuplicate: true,
-      matchedBy: dup.matchedBy ?? 'phone',
-      existingLead: dup.existingLead,
-    };
+  if (!options?.skipDuplicateCheck) {
+    const dup = await checkLeadDuplicateInSupabase(
+      lead.phone || lead.rawPhone,
+      lead.facebookLink
+    );
+    if (dup.ok && dup.isDuplicate && dup.existingLead) {
+      return {
+        ok: false,
+        isDuplicate: true,
+        matchedBy: dup.matchedBy ?? 'phone',
+        existingLead: dup.existingLead,
+      };
+    }
   }
 
   try {
@@ -894,6 +1502,7 @@ export async function createLeadInSupabase(
         updated_at: new Date().toISOString(),
       })
       .eq('id', 'global');
+    invalidateRoutingSettingsCache();
 
     return { ok: true };
   } catch (err) {
@@ -923,6 +1532,7 @@ export async function importLeadsBatchInSupabase(
         updated_at: new Date().toISOString(),
       })
       .eq('id', 'global');
+    invalidateRoutingSettingsCache();
 
     return { ok: true };
   } catch (err) {
@@ -961,9 +1571,14 @@ export async function deleteLeadInSupabase(
   }
 }
 
+export type SupabaseCallLogDedupRow = Pick<
+  SupabaseCallLogRow,
+  'id' | 'lead_id' | 'phone' | 'agent_id' | 'agent_name' | 'previous_status' | 'call_date' | 'created_at'
+>;
+
 export function resolveUpsertSupabaseCallLogRow(
   candidate: SupabaseCallLogRow,
-  existingSameDayRows: SupabaseCallLogRow[]
+  existingSameDayRows: SupabaseCallLogDedupRow[]
 ): { rowToUpsert: SupabaseCallLogRow; duplicateIdsToDelete: string[] } {
   const candidateAgentName = (candidate.agent_name || '').trim().toLowerCase();
   const candidateAgentId = (candidate.agent_id || '').trim();
@@ -1022,15 +1637,27 @@ export async function saveCallLogInSupabase(
   let duplicateIdsToDelete: string[] = [];
 
   try {
-    const { data: existingRows } = await supabase
+    const agentFilter = buildPostgrestEqOrFilter([
+      ...(candidateLogRow.agent_id
+        ? [{ column: 'agent_id', value: candidateLogRow.agent_id }]
+        : []),
+      ...(candidateLogRow.agent_name
+        ? [{ column: 'agent_name', value: candidateLogRow.agent_name }]
+        : []),
+    ]);
+    let dedupQuery = supabase
       .from('call_logs')
-      .select('*')
+      .select(CALL_LOG_DEDUP_SELECT_COLUMNS)
       .eq('call_date', candidateLogRow.call_date);
+    if (agentFilter) {
+      dedupQuery = dedupQuery.or(agentFilter);
+    }
+    const { data: existingRows } = await dedupQuery.limit(200);
 
     if (Array.isArray(existingRows) && existingRows.length > 0) {
       const resolved = resolveUpsertSupabaseCallLogRow(
         candidateLogRow,
-        existingRows as SupabaseCallLogRow[]
+        existingRows as SupabaseCallLogDedupRow[]
       );
       finalLogRow = resolved.rowToUpsert;
       duplicateIdsToDelete = resolved.duplicateIdsToDelete;
@@ -1057,27 +1684,32 @@ export async function saveCallLogInSupabase(
   await Promise.all(ops);
 }
 
-export async function createPostInSupabase(post: ContentPost): Promise<{
+export async function createPostInSupabase(
+  post: ContentPost,
+  options?: { skipDuplicateCheck?: boolean }
+): Promise<{
   ok: boolean;
   isDuplicate?: boolean;
   matchedField?: PostLinkField;
   existingPost?: ContentPost;
   error?: string;
 }> {
-  const dup = await checkPostDuplicateInSupabase(
-    post.facebookLink,
-    post.websiteLink,
-    post.tiktokLink ?? '',
-    post.instagramLink ?? '',
-    post.twitterLink ?? ''
-  );
-  if (dup.ok && dup.isDuplicate && dup.existingPost) {
-    return {
-      ok: false,
-      isDuplicate: true,
-      matchedField: dup.matchedField ?? 'Facebook Link',
-      existingPost: dup.existingPost,
-    };
+  if (!options?.skipDuplicateCheck) {
+    const dup = await checkPostDuplicateInSupabase(
+      post.facebookLink,
+      post.websiteLink,
+      post.tiktokLink ?? '',
+      post.instagramLink ?? '',
+      post.twitterLink ?? ''
+    );
+    if (dup.ok && dup.isDuplicate && dup.existingPost) {
+      return {
+        ok: false,
+        isDuplicate: true,
+        matchedField: dup.matchedField ?? 'Facebook Link',
+        existingPost: dup.existingPost,
+      };
+    }
   }
 
   try {
@@ -1246,11 +1878,7 @@ export async function fetchAppSettingsFromSupabase(): Promise<{
   hasDisabledAgentsColumn: boolean;
 } | null> {
   try {
-    const { data, error } = await supabase
-      .from('app_settings')
-      .select('*')
-      .eq('id', 'global')
-      .maybeSingle();
+    const { data, error } = await queryGlobalSettingsWithFallback();
     if (error || !data) return null;
     const row = data as SupabaseSettingsRow;
     return {
@@ -1281,9 +1909,11 @@ export async function saveSettingsInSupabase(settings: AppSettings): Promise<voi
     .upsert(payload, { onConflict: 'id' });
 
   if (error && isMissingColumnError(error, 'disabled_agents')) {
+    supabaseSupportsDisabledAgentsColumn = false;
     const { disabled_agents: _ignored, ...legacyPayload } = payload;
     await supabase.from('app_settings').upsert(legacyPayload, { onConflict: 'id' });
   }
+  invalidateRoutingSettingsCache();
 }
 
 export async function syncPulledRecordsToSupabase(payload: {

@@ -85,11 +85,21 @@ function formatSchemaMissingError(): string {
   return 'Supabase table "team_members" does not exist yet. Open Google Sheets Sync -> Copy Supabase SQL and execute it in Supabase SQL Editor.';
 }
 
+let teamSeedVerified = false;
+
+export function resetTeamSeedVerifiedCacheForTest(): void {
+  teamSeedVerified = false;
+}
+
 export async function ensureSeedTeamMembersDirect(): Promise<{
   ok: boolean;
   schemaMissing?: boolean;
   error?: string;
 }> {
+  if (teamSeedVerified) {
+    return { ok: true };
+  }
+
   try {
     const { count, error: countErr } = await supabase
       .from('team_members')
@@ -139,6 +149,7 @@ export async function ensureSeedTeamMembersDirect(): Promise<{
       }
     }
 
+    teamSeedVerified = true;
     return { ok: true };
   } catch (err) {
     return {

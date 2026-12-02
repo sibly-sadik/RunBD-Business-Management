@@ -63,6 +63,7 @@ import {
   getAuthoritativeDhakaTodayYmd,
   getDueRenewalCustomers,
   getEstimatedServerNow,
+  getLeadCollectedYmd,
   getLocalDateString,
   getScheduledFollowUps,
   isValidPostUrl,
@@ -97,14 +98,34 @@ import {
   mergeTeamMembersWithFallback,
 } from './utils/teamLogic';
 import {
+  AUDIT_LOGS_FRESHNESS_MS,
+  BACKGROUND_POLL_INTERVAL_MS,
+  BOOTSTRAP_FRESHNESS_MS,
+  BootstrapCacheEntry,
+  buildBootstrapCacheKey,
+  createCoalescedScheduler,
+  FOCUS_REFRESH_COOLDOWN_MS,
+  HistoryScopeRequest,
+  isBootstrapFresh,
+  isHistoryScopeFresh,
+  MUTATION_COALESCE_DELAY_MS,
+  normalizeHistoryScopeKey,
+  ScopeTimestampMap,
+  shouldPollBackground,
+  shouldRefreshOnFocus,
+} from './utils/supabaseQueryCache';
+import {
   checkLeadDuplicateInSupabase,
+  checkLeadsBatchDuplicateInSupabase,
   checkPostDuplicateInSupabase,
   createLeadInSupabase,
   createPostInSupabase,
   deleteLeadInSupabase,
   deletePaidCustomerInSupabase,
-  fetchAppSettingsFromSupabase,
+  fetchAuditLogsFromSupabase,
   fetchBootstrapFromSupabase,
+  fetchHistoricalScopeFromSupabase,
+  fetchRoutingSettingsFromSupabase,
   importLeadsBatchInSupabase,
   saveAuditLogInSupabase,
   saveCallLogInSupabase,
@@ -219,12 +240,27 @@ export default function App() {
   const [teamMembers, setTeamMembers] = useState<User[]>(() => storage.getTeamMembers());
   const [teamLoading, setTeamLoading] = useState(false);
   const [teamSchemaMissing, setTeamSchemaMissing] = useState(false);
+  const [isManualRefreshing, setIsManualRefreshing] = useState(false);
 
+  const currentUserRef = useRef(currentUser);
   const leadsRef = useRef(leads);
   const callLogsRef = useRef(callLogs);
   const contentPostsRef = useRef(contentPosts);
   const paidCustomersRef = useRef(paidCustomers);
   const teamMembersRef = useRef(teamMembers);
+
+  const bootstrapCacheRef = useRef<
+    BootstrapCacheEntry<Awaited<ReturnType<typeof fetchBootstrapFromSupabase>>> | null
+  >(null);
+  const bootstrapInFlightRef = useRef<Promise<
+    Awaited<ReturnType<typeof fetchBootstrapFromSupabase>>
+  > | null>(null);
+  const loadedHistoryScopesRef = useRef<ScopeTimestampMap>({});
+  const lastAuditFetchedAtRef = useRef<number>(0);
+
+  useEffect(() => {
+    currentUserRef.current = currentUser;
+  }, [currentUser]);
 
   useEffect(() => {
     leadsRef.current = leads;
@@ -311,36 +347,39 @@ export default function App() {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
-  const refreshTeamMembers = useCallback(async (role?: User['role']) => {
-    setTeamLoading(true);
-    try {
-      if (role === 'admin') {
-        const adminRes = await fetchAdminTeamMembers();
-        if (adminRes.ok && adminRes.members) {
-          const merged = mergeTeamMembersWithFallback(adminRes.members, DEMO_USERS);
+  const refreshTeamMembers = useCallback(
+    async (role?: User['role'], options?: { force?: boolean }) => {
+      setTeamLoading(true);
+      try {
+        if (role === 'admin') {
+          const adminRes = await fetchAdminTeamMembers(options);
+          if (adminRes.ok && adminRes.members) {
+            const merged = mergeTeamMembersWithFallback(adminRes.members, DEMO_USERS);
+            teamMembersRef.current = merged;
+            setTeamMembers(merged);
+            setTeamSchemaMissing(Boolean(adminRes.schemaMissing));
+            return;
+          }
+          if (adminRes.schemaMissing) {
+            setTeamSchemaMissing(true);
+          }
+        }
+
+        const dirRes = await fetchTeamDirectory(options);
+        if (dirRes.ok && dirRes.members.length > 0) {
+          const merged = mergeTeamMembersWithFallback(dirRes.members, DEMO_USERS);
           teamMembersRef.current = merged;
           setTeamMembers(merged);
-          setTeamSchemaMissing(Boolean(adminRes.schemaMissing));
-          return;
         }
-        if (adminRes.schemaMissing) {
-          setTeamSchemaMissing(true);
+        if (typeof dirRes.schemaMissing === 'boolean') {
+          setTeamSchemaMissing(dirRes.schemaMissing);
         }
+      } finally {
+        setTeamLoading(false);
       }
-
-      const dirRes = await fetchTeamDirectory();
-      if (dirRes.ok && dirRes.members.length > 0) {
-        const merged = mergeTeamMembersWithFallback(dirRes.members, DEMO_USERS);
-        teamMembersRef.current = merged;
-        setTeamMembers(merged);
-      }
-      if (typeof dirRes.schemaMissing === 'boolean') {
-        setTeamSchemaMissing(dirRes.schemaMissing);
-      }
-    } finally {
-      setTeamLoading(false);
-    }
-  }, []);
+    },
+    []
+  );
 
   // Load active team directory on mount (powers dynamic Login Screen)
   useEffect(() => {
@@ -392,6 +431,7 @@ export default function App() {
       if (res.leads) {
         const deletedLeadIds = storage.getDeletedLeadIds();
         const remoteLeadIds = new Set(res.leads.map((l) => l.id));
+        const isTodayAdminScope = isAdmin && res.scope !== 'all';
         setLeads((prev) => {
           const roleBase = isAdmin
             ? prev
@@ -399,9 +439,18 @@ export default function App() {
             ? filterCollectorTodayLeads(prev)
             : filterAgentBootstrapLeads(prev);
           // Reconcile authoritatively with Supabase so leads deleted by Admin disappear
-          // across all browsers/tabs, while preserving just-created (<8s) local items.
+          // across all browsers/tabs, while preserving just-created (<8s) local items
+          // and any on-demand loaded historical closed leads during Today-scoped refreshes.
           const preserved = roleBase.filter((l) => {
             if (remoteLeadIds.has(l.id)) return true;
+            if (isTodayAdminScope) {
+              const collectedYmd = getLeadCollectedYmd(l);
+              const inActiveTodayWindow =
+                (collectedYmd !== null && collectedYmd >= todayYmd) ||
+                l.status === 'Pending' ||
+                Boolean(l.followUpAt);
+              if (!inActiveTodayWindow) return true;
+            }
             const createdMs = Date.parse(l.createdAt || '') || 0;
             return createdMs >= recentCutoffMs;
           });
@@ -467,56 +516,195 @@ export default function App() {
                 ),
         }));
       }
-      void todayYmd;
     },
     [addToast]
   );
 
-  // Hydrate workspace data from Supabase PostgreSQL on login / session restore
-  useEffect(() => {
-    if (!currentUser) return;
-    let active = true;
-    const todayYmd = getLocalDateString();
-
-    void refreshTeamMembers(currentUser.role);
-
-    void fetchBootstrapFromSupabase(currentUser.role, todayYmd).then((res) => {
-      if (!active) return;
-      applySupabaseBootstrapResult(currentUser, res, todayYmd, { isInitial: true });
-    });
-
-    return () => {
-      active = false;
-    };
-  }, [applySupabaseBootstrapResult, currentUser, refreshTeamMembers]);
-
-  // Keep Admin <-> Agent Paid Customers & Leads synchronized when switching tabs,
-  // regaining window focus, or across open browser tabs.
-  useEffect(() => {
-    if (!currentUser) return;
-    let active = true;
-    const refreshLive = () => {
+  const syncSupabaseBootstrap = useCallback(
+    async (
+      user: User,
+      options?: { force?: boolean; isInitial?: boolean; scope?: 'today' | 'all' }
+    ) => {
       const todayYmd = getLocalDateString();
-      void fetchBootstrapFromSupabase(currentUser.role, todayYmd).then((res) => {
-        if (!active) return;
-        applySupabaseBootstrapResult(currentUser, res, todayYmd);
-      });
-    };
+      const cacheKey = buildBootstrapCacheKey(user.role, todayYmd);
 
-    if (
-      activeTab === 'admin-overview' ||
-      activeTab === 'admin-final-summary' ||
-      activeTab === 'paid-customers' ||
-      activeTab === 'agent-workspace' ||
-      activeTab === 'agent-today-calls' ||
-      activeTab === 'data-collection' ||
-      activeTab === 'admin-leads'
-    ) {
-      refreshLive();
+      if (
+        !options?.force &&
+        options?.scope !== 'all' &&
+        isBootstrapFresh(bootstrapCacheRef.current, cacheKey, Date.now(), BOOTSTRAP_FRESHNESS_MS)
+      ) {
+        return bootstrapCacheRef.current!.data;
+      }
+
+      if (bootstrapInFlightRef.current && !options?.force) {
+        return bootstrapInFlightRef.current;
+      }
+
+      const pending = fetchBootstrapFromSupabase(user.role, todayYmd, {
+        scope: options?.scope,
+      })
+        .then((res) => {
+          if (res.ok) {
+            bootstrapCacheRef.current = {
+              key: cacheKey,
+              fetchedAt: Date.now(),
+              dirty: false,
+              data: res,
+            };
+            if (options?.force) {
+              loadedHistoryScopesRef.current = {};
+              lastAuditFetchedAtRef.current = 0;
+            }
+          }
+          if (currentUserRef.current?.id === user.id) {
+            applySupabaseBootstrapResult(user, res, todayYmd, {
+              isInitial: options?.isInitial,
+            });
+          }
+          return res;
+        })
+        .finally(() => {
+          if (bootstrapInFlightRef.current === pending) {
+            bootstrapInFlightRef.current = null;
+          }
+        });
+
+      bootstrapInFlightRef.current = pending;
+      return pending;
+    },
+    [applySupabaseBootstrapResult]
+  );
+
+  const coalescedRefreshScheduler = useMemo(
+    () =>
+      createCoalescedScheduler(() => {
+        const activeUser = currentUserRef.current;
+        if (!activeUser) return;
+        void syncSupabaseBootstrap(activeUser, { force: true });
+      }, MUTATION_COALESCE_DELAY_MS),
+    [syncSupabaseBootstrap]
+  );
+
+  const markDataMutatedAndScheduleRefresh = useCallback(() => {
+    if (bootstrapCacheRef.current) {
+      bootstrapCacheRef.current.dirty = true;
+    }
+    coalescedRefreshScheduler.schedule();
+  }, [coalescedRefreshScheduler]);
+
+  const handleEnsureHistoricalScope = useCallback(
+    async (req: HistoryScopeRequest) => {
+      const activeUser = currentUserRef.current;
+      if (!activeUser || activeUser.role !== 'admin') return;
+      if (isHistoryScopeFresh(loadedHistoryScopesRef.current, req)) {
+        return;
+      }
+      const todayYmd = getLocalDateString();
+      const res = await fetchHistoricalScopeFromSupabase(req, todayYmd);
+      if (!res.ok) return;
+
+      loadedHistoryScopesRef.current[normalizeHistoryScopeKey(req)] = Date.now();
+      const deletedLeadIds = storage.getDeletedLeadIds();
+
+      if (res.leads && res.leads.length > 0) {
+        setLeads((prev) => {
+          const merged = mergeRemoteLeads(prev, res.leads!, deletedLeadIds);
+          leadsRef.current = merged;
+          return merged;
+        });
+      }
+      if (res.callLogs && res.callLogs.length > 0) {
+        setCallLogs((prev) => {
+          const merged = mergeRemoteCallLogs(prev, res.callLogs!);
+          callLogsRef.current = merged;
+          return merged;
+        });
+      }
+      if (res.contentPosts && res.contentPosts.length > 0) {
+        setContentPosts((prev) => {
+          const merged = mergeRemoteContentPosts(prev, res.contentPosts!);
+          contentPostsRef.current = merged;
+          return merged;
+        });
+      }
+      if (res.duplicateAttempts && res.duplicateAttempts.length > 0) {
+        setDuplicateAttempts((prev) =>
+          mergeRemoteDuplicateAttempts(prev, res.duplicateAttempts!)
+        );
+      }
+    },
+    []
+  );
+
+  const handleManualWorkspaceRefresh = useCallback(async () => {
+    const activeUser = currentUserRef.current;
+    if (!activeUser || isManualRefreshing) return;
+    setIsManualRefreshing(true);
+    coalescedRefreshScheduler.cancel();
+    try {
+      await Promise.all([
+        syncSupabaseBootstrap(activeUser, { force: true }),
+        refreshTeamMembers(activeUser.role, { force: true }),
+        ...(activeUser.role === 'admin' && activeTab === 'admin-audit'
+          ? [
+              fetchAuditLogsFromSupabase(200, { force: true }).then((auditRes) => {
+                if (auditRes.ok && auditRes.auditLogs) {
+                  lastAuditFetchedAtRef.current = Date.now();
+                  setAuditLogs(auditRes.auditLogs);
+                }
+              }),
+            ]
+          : []),
+      ]);
+      addToast('success', 'Workspace Refreshed', 'Synced latest records from Supabase.');
+    } finally {
+      setIsManualRefreshing(false);
+    }
+  }, [
+    activeTab,
+    addToast,
+    coalescedRefreshScheduler,
+    isManualRefreshing,
+    refreshTeamMembers,
+    syncSupabaseBootstrap,
+  ]);
+
+  // Hydrate workspace data once from Supabase PostgreSQL on login / session restore
+  useEffect(() => {
+    if (!currentUser) {
+      bootstrapCacheRef.current = null;
+      bootstrapInFlightRef.current = null;
+      loadedHistoryScopesRef.current = {};
+      lastAuditFetchedAtRef.current = 0;
+      coalescedRefreshScheduler.cancel();
+      return;
     }
 
+    void refreshTeamMembers(currentUser.role);
+    void syncSupabaseBootstrap(currentUser, { isInitial: true });
+  }, [
+    coalescedRefreshScheduler,
+    currentUser,
+    refreshTeamMembers,
+    syncSupabaseBootstrap,
+  ]);
+
+  // Cooldown-gated window focus refresh, cross-tab storage sync, and low-frequency background polling
+  useEffect(() => {
+    if (!currentUser) return;
+
     const handleFocus = () => {
-      refreshLive();
+      const lastFetchedAt = bootstrapCacheRef.current?.fetchedAt ?? 0;
+      if (
+        shouldRefreshOnFocus(
+          lastFetchedAt,
+          Date.now(),
+          FOCUS_REFRESH_COOLDOWN_MS,
+          Boolean(bootstrapInFlightRef.current)
+        )
+      ) {
+        void syncSupabaseBootstrap(currentUser, { force: true });
+      }
     };
 
     const handleStorage = (e: StorageEvent) => {
@@ -544,18 +732,49 @@ export default function App() {
     window.addEventListener('focus', handleFocus);
     window.addEventListener('storage', handleStorage);
     const intervalId = window.setInterval(() => {
-      if (document.visibilityState === 'visible') {
-        refreshLive();
+      const lastFetchedAt = bootstrapCacheRef.current?.fetchedAt ?? 0;
+      if (
+        shouldPollBackground(
+          lastFetchedAt,
+          document.visibilityState === 'visible',
+          Date.now(),
+          BACKGROUND_POLL_INTERVAL_MS,
+          Boolean(bootstrapInFlightRef.current)
+        )
+      ) {
+        void syncSupabaseBootstrap(currentUser, { force: true });
       }
-    }, 25000);
+    }, BACKGROUND_POLL_INTERVAL_MS);
 
     return () => {
-      active = false;
       window.removeEventListener('focus', handleFocus);
       window.removeEventListener('storage', handleStorage);
       window.clearInterval(intervalId);
     };
-  }, [activeTab, applySupabaseBootstrapResult, currentUser]);
+  }, [currentUser, syncSupabaseBootstrap]);
+
+  // Lazy-load Audit Logs and full Kawsar Posts history ONLY when those specific Admin tabs open
+  useEffect(() => {
+    if (!currentUser || currentUser.role !== 'admin') return;
+    let active = true;
+
+    if (activeTab === 'admin-audit') {
+      const stale = Date.now() - lastAuditFetchedAtRef.current >= AUDIT_LOGS_FRESHNESS_MS;
+      if (stale) {
+        void fetchAuditLogsFromSupabase(200).then((res) => {
+          if (!active || !res.ok || !res.auditLogs) return;
+          lastAuditFetchedAtRef.current = Date.now();
+          setAuditLogs(res.auditLogs);
+        });
+      }
+    } else if (activeTab === 'kawsar-posts') {
+      void handleEnsureHistoricalScope({ kind: 'kawsar_all' });
+    }
+
+    return () => {
+      active = false;
+    };
+  }, [activeTab, currentUser, handleEnsureHistoricalScope]);
 
   const appendAudit = useCallback(
     (actor: User, action: AuditAction, details: string) => {
@@ -1534,15 +1753,15 @@ export default function App() {
       date: clampedCollectedDate,
     };
 
-    const remoteSettingsRes = await fetchAppSettingsFromSupabase().catch(() => null);
-    const effectiveDisabledIds = remoteSettingsRes?.hasDisabledAgentsColumn
-      ? remoteSettingsRes.settings.disabledAgentIds
+    const remoteRoutingRes = await fetchRoutingSettingsFromSupabase().catch(() => null);
+    const effectiveDisabledIds = remoteRoutingRes?.hasDisabledAgentsColumn
+      ? remoteRoutingRes.disabledAgentIds
       : settings.disabledAgentIds;
-    const effectiveAutoAssign = remoteSettingsRes
-      ? remoteSettingsRes.settings.autoAssignEnabled
+    const effectiveAutoAssign = remoteRoutingRes
+      ? remoteRoutingRes.autoAssignEnabled
       : settings.autoAssignEnabled;
-    const effectiveRoundRobinIndex = remoteSettingsRes
-      ? remoteSettingsRes.settings.roundRobinIndex
+    const effectiveRoundRobinIndex = remoteRoutingRes
+      ? remoteRoutingRes.roundRobinIndex
       : settings.roundRobinIndex;
 
     const activeAgentsList = getCallCenterAgents(teamMembersRef.current);
@@ -1555,7 +1774,9 @@ export default function App() {
     );
 
     const created = assignedLeads[0];
-    const dbCreateRes = await createLeadInSupabase(created, nextIndex);
+    const dbCreateRes = await createLeadInSupabase(created, nextIndex, {
+      skipDuplicateCheck: true,
+    });
     if (!dbCreateRes.ok && dbCreateRes.isDuplicate && dbCreateRes.existingLead) {
       const matchedBy = dbCreateRes.matchedBy ?? 'phone';
       handleRecordDuplicateAttempt(
@@ -1596,6 +1817,7 @@ export default function App() {
     leadsRef.current = nextLeads;
     setLeads(nextLeads);
     setSettings(nextSettings);
+    markDataMutatedAndScheduleRefresh();
 
     appendAudit(
       currentUser,
@@ -1674,14 +1896,21 @@ export default function App() {
       });
     }
 
-    // Indexed Supabase + live Google Sheets check per row without loading historical rows
+    // Batched indexed Supabase duplicate lookup across all rows in 1-2 queries
     const supabaseAcceptedRows: CsvPreviewRow[] = [];
+    const batchDup = await checkLeadsBatchDuplicateInSupabase(
+      localAcceptedRows.map((row) => ({
+        phone: row.normalizedPhone ?? row.rawPhone,
+        facebookLink: row.facebookLink,
+      }))
+    );
     for (const row of localAcceptedRows) {
-      const sbDup = await checkLeadDuplicateInSupabase(
-        row.normalizedPhone ?? row.rawPhone,
-        row.facebookLink
-      );
-      if (sbDup.ok && sbDup.isDuplicate && sbDup.existingLead) {
+      const pNorm = normalizeBdPhone(row.normalizedPhone ?? row.rawPhone);
+      const fbNorm = normalizeFacebookUrl(row.facebookLink);
+      const matchedByPhone = pNorm ? batchDup.byPhone.get(pNorm) : undefined;
+      const matchedByFb = fbNorm ? batchDup.byFacebook.get(fbNorm) : undefined;
+      const existingLead = matchedByPhone ?? matchedByFb;
+      if (batchDup.ok && existingLead) {
         skippedCount++;
         handleRecordDuplicateAttempt(
           {
@@ -1690,11 +1919,11 @@ export default function App() {
             attemptedName: row.customerName,
             attemptedPhone: row.rawPhone,
             attemptedFacebook: row.facebookLink,
-            matchedBy: sbDup.matchedBy ?? 'phone',
-            existingCollectorName: sbDup.existingLead.collectorName,
-            existingDate: sbDup.existingLead.createdAt,
+            matchedBy: matchedByPhone ? 'phone' : 'facebook',
+            existingCollectorName: existingLead.collectorName,
+            existingDate: existingLead.createdAt,
           },
-          sbDup.existingLead.id
+          existingLead.id
         );
       } else {
         supabaseAcceptedRows.push(row);
@@ -1790,15 +2019,15 @@ export default function App() {
       date: clampedCollectedDate,
     }));
 
-    const remoteSettingsRes = await fetchAppSettingsFromSupabase().catch(() => null);
-    const effectiveDisabledIds = remoteSettingsRes?.hasDisabledAgentsColumn
-      ? remoteSettingsRes.settings.disabledAgentIds
+    const remoteRoutingRes = await fetchRoutingSettingsFromSupabase().catch(() => null);
+    const effectiveDisabledIds = remoteRoutingRes?.hasDisabledAgentsColumn
+      ? remoteRoutingRes.disabledAgentIds
       : settings.disabledAgentIds;
-    const effectiveAutoAssign = remoteSettingsRes
-      ? remoteSettingsRes.settings.autoAssignEnabled
+    const effectiveAutoAssign = remoteRoutingRes
+      ? remoteRoutingRes.autoAssignEnabled
       : settings.autoAssignEnabled;
-    const effectiveRoundRobinIndex = remoteSettingsRes
-      ? remoteSettingsRes.settings.roundRobinIndex
+    const effectiveRoundRobinIndex = remoteRoutingRes
+      ? remoteRoutingRes.roundRobinIndex
       : settings.roundRobinIndex;
     const dynamicAgents = getCallCenterAgents(teamMembersRef.current);
     const activeAgentsList = getActiveAgents(dynamicAgents, effectiveDisabledIds);
@@ -1828,6 +2057,7 @@ export default function App() {
     setLeads(nextLeads);
     setSettings(nextSettings);
     void importLeadsBatchInSupabase(assignedLeads, nextIndex).catch(() => {});
+    markDataMutatedAndScheduleRefresh();
 
     appendAudit(
       currentUser,
@@ -2053,7 +2283,7 @@ export default function App() {
       createdAt: new Date().toISOString(),
     };
 
-    const dbPostRes = await createPostInSupabase(created);
+    const dbPostRes = await createPostInSupabase(created, { skipDuplicateCheck: true });
     if (!dbPostRes.ok && dbPostRes.isDuplicate && dbPostRes.existingPost) {
       const matchedField = dbPostRes.matchedField ?? 'Facebook Link';
       return {
@@ -2066,6 +2296,7 @@ export default function App() {
     const nextPosts = [created, ...currentPosts];
     contentPostsRef.current = nextPosts;
     setContentPosts(nextPosts);
+    markDataMutatedAndScheduleRefresh();
 
     const linkSummary = [
       fbUrl ? `FB: ${fbUrl}` : '',
@@ -2232,6 +2463,7 @@ export default function App() {
     }
 
     void saveCallLogInSupabase(updatedLead, upsertedLog, paidCustomer).catch(() => {});
+    markDataMutatedAndScheduleRefresh();
 
     appendAudit(
       currentUser,
@@ -2288,6 +2520,7 @@ export default function App() {
     }
 
     void updateLeadInSupabase(updatedLead, paidCustomer).catch(() => {});
+    markDataMutatedAndScheduleRefresh();
 
     appendAudit(
       currentUser,
@@ -2327,6 +2560,7 @@ export default function App() {
     setPaidCustomers(nextPaid);
     const matchedLead = leadsRef.current.find((l) => l.id === renewed.leadId);
     void upsertPaidCustomerInSupabase(renewed, matchedLead?.facebookLink ?? '').catch(() => {});
+    markDataMutatedAndScheduleRefresh();
 
     appendAudit(
       currentUser,
@@ -2371,6 +2605,7 @@ export default function App() {
     setPaidCustomers(nextPaid);
     const matchedLead = leadsRef.current.find((l) => l.id === updated.leadId);
     void upsertPaidCustomerInSupabase(updated, matchedLead?.facebookLink ?? '').catch(() => {});
+    markDataMutatedAndScheduleRefresh();
 
     appendAudit(
       currentUser,
@@ -2438,6 +2673,7 @@ export default function App() {
     } else {
       void upsertPaidCustomerInSupabase(updated, '').catch(() => {});
     }
+    markDataMutatedAndScheduleRefresh();
 
     const packageLabel = updated.packageName?.trim() || 'Not Assigned';
     appendAudit(
@@ -2492,6 +2728,7 @@ export default function App() {
     setPaidCustomers(nextPaid);
 
     void upsertPaidCustomerInSupabase(created, '').catch(() => {});
+    markDataMutatedAndScheduleRefresh();
 
     const packageLabel = created.packageName?.trim() || 'Not Assigned';
     appendAudit(
@@ -2594,6 +2831,7 @@ export default function App() {
       setCallLogs(nextCallLogs);
       void syncPulledRecordsToSupabase({ callLogs: patchedCallLogs }).catch(() => {});
     }
+    markDataMutatedAndScheduleRefresh();
 
     appendAudit(
       currentUser,
@@ -2772,6 +3010,7 @@ export default function App() {
     }
 
     void updateLeadInSupabase(updated, updatedPaidCustomer).catch(() => {});
+    markDataMutatedAndScheduleRefresh();
 
     appendAudit(
       currentUser,
@@ -2826,6 +3065,7 @@ export default function App() {
     } else {
       void importLeadsBatchInSupabase(result.updatedLeads, result.nextRoundRobinIndex).catch(() => {});
     }
+    markDataMutatedAndScheduleRefresh();
 
     const sampleLead = result.updatedLeads[0];
     const targetSummary =
@@ -2998,6 +3238,7 @@ export default function App() {
     if (changedLogs.length > 0) {
       void syncPulledRecordsToSupabase({ callLogs: changedLogs }).catch(() => {});
     }
+    markDataMutatedAndScheduleRefresh();
 
     appendAudit(
       currentUser,
@@ -3057,6 +3298,7 @@ export default function App() {
 
     void deleteLeadInSupabase(leadId).catch(() => {});
     void deleteLeadViaApi(leadId).catch(() => {});
+    markDataMutatedAndScheduleRefresh();
 
     // Remove any Paid Customer strictly linked to this deleted lead so Analytics & Paid Customers stay consistent
     const basePaid = mergeRemotePaidCustomers(
@@ -3481,6 +3723,8 @@ export default function App() {
         onMarkPaidCustomerRenewed={
           currentUser.role === 'admin' ? handleMarkPaidCustomerRenewed : undefined
         }
+        onRefreshData={handleManualWorkspaceRefresh}
+        isRefreshingData={isManualRefreshing}
       >
         {currentUser.role === 'admin' && activeTab === 'admin-overview' && (
           <AdminDashboardView
@@ -3501,6 +3745,7 @@ export default function App() {
                 `Exported ${filename} with agent calls, confirmed orders, and follow-ups.`
               )
             }
+            onEnsureHistoricalScope={handleEnsureHistoricalScope}
           />
         )}
 
@@ -3519,6 +3764,7 @@ export default function App() {
                 `Exported ${filename} with full team metrics.`
               )
             }
+            onEnsureHistoricalScope={handleEnsureHistoricalScope}
           />
         )}
 
@@ -3537,6 +3783,7 @@ export default function App() {
             onExportCsv={() =>
               addToast('success', 'CSV Exported', "Today's leads database downloaded.")
             }
+            onEnsureHistoricalScope={handleEnsureHistoricalScope}
           />
         )}
 
@@ -3644,7 +3891,7 @@ export default function App() {
             teamMembers={teamMembers}
             loading={teamLoading}
             schemaMissing={teamSchemaMissing}
-            onRefresh={() => refreshTeamMembers('admin')}
+            onRefresh={() => refreshTeamMembers('admin', { force: true })}
             onOpenSheetsSettings={() => setActiveTab('admin-sheets')}
             onCreateMember={handleCreateTeamMember}
             onUpdateMember={handleUpdateTeamMember}

@@ -1,11 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  buildPostgrestEqOrFilter,
+  CALL_LOG_SELECT_COLUMNS,
   callLogToSupabaseRow,
   contentPostToSupabaseRow,
   isMissingColumnError,
   isSchemaMissingError,
+  KAWSAR_POST_SELECT_COLUMNS,
+  LEAD_SELECT_COLUMNS,
   leadToSupabaseRow,
+  PAID_CUSTOMER_SELECT_COLUMNS,
   paidCustomerToSupabaseRow,
   resolveUpsertSupabaseCallLogRow,
   rowToCallLog,
@@ -403,3 +408,76 @@ test('Supabase Paid Customer mappers sanitize timestamp strings out of package_n
   });
   assert.equal(outRow.package_name, '');
 });
+
+test('Narrow Supabase SELECT projections omit redundant normalized columns and mappers compute them cleanly', () => {
+  assert.equal(LEAD_SELECT_COLUMNS.includes('*'), false);
+  assert.equal(LEAD_SELECT_COLUMNS.includes('phone_normalized'), false);
+  assert.equal(LEAD_SELECT_COLUMNS.includes('facebook_normalized'), false);
+  assert.equal(LEAD_SELECT_COLUMNS.includes('raw_phone'), false);
+
+  assert.equal(CALL_LOG_SELECT_COLUMNS.includes('*'), false);
+  assert.equal(CALL_LOG_SELECT_COLUMNS.includes('call_date'), false);
+
+  assert.equal(PAID_CUSTOMER_SELECT_COLUMNS.includes('*'), false);
+  assert.equal(PAID_CUSTOMER_SELECT_COLUMNS.includes('facebook_link'), false);
+
+  assert.equal(KAWSAR_POST_SELECT_COLUMNS.includes('*'), false);
+  assert.equal(KAWSAR_POST_SELECT_COLUMNS.includes('facebook_normalized'), false);
+  assert.equal(KAWSAR_POST_SELECT_COLUMNS.includes('website_normalized'), false);
+
+  // rowToLead computes rawPhone & normalizedFacebookLink when omitted by narrow SELECT
+  const narrowLead = rowToLead({
+    id: 'L-NARROW-1',
+    customer_name: 'Car',
+    phone: '01755667788',
+    phone_normalized: '',
+    facebook_link: 'https://www.facebook.com/groups/runbd/posts/123?mibextid=abc',
+    facebook_normalized: undefined as unknown as string | null,
+    collector_name: 'Farhan',
+    assigned_agent_name: 'Tanjin',
+    status: 'Pending',
+    follow_up_at: null,
+    last_call_notes: '',
+    collected_date: '2026-12-02',
+    created_at: '2026-12-02T09:00:00.000Z',
+    updated_at: '2026-12-02T09:00:00.000Z',
+  });
+  assert.equal(narrowLead.rawPhone, '01755667788');
+  assert.equal(narrowLead.normalizedFacebookLink, 'facebook.com/groups/runbd/posts/123');
+
+  // rowToContentPost computes all 5 normalized links when omitted by narrow SELECT
+  const narrowPost = rowToContentPost({
+    id: 'PST-NARROW-1',
+    title: 'Promo',
+    facebook_link: 'https://www.facebook.com/runbd/posts/555?ref=share',
+    facebook_normalized: undefined as unknown as string | null,
+    website_link: 'https://runbd.com/promo/?utm_medium=cpc',
+    website_normalized: undefined as unknown as string | null,
+    tiktok_link: 'https://www.tiktok.com/@runbd/video/999?is_from_webapp=1',
+    instagram_link: 'https://www.instagram.com/p/ABC123/?igsh=1',
+    twitter_link: 'https://twitter.com/runbd/status/444?s=20',
+    poster_id: 'poster-kawsar',
+    poster_name: 'Kawsar',
+    posted_date: '2026-12-02',
+    created_at: '2026-12-02T09:00:00.000Z',
+  });
+  assert.equal(narrowPost.normalizedFacebookLink, 'facebook.com/runbd/posts/555');
+  assert.equal(narrowPost.normalizedWebsiteLink, 'runbd.com/promo');
+  assert.equal(narrowPost.normalizedTiktokLink, 'tiktok.com/@runbd/video/999');
+  assert.equal(narrowPost.normalizedInstagramLink, 'instagram.com/p/abc123');
+  assert.equal(narrowPost.normalizedTwitterLink, 'x.com/runbd/status/444');
+});
+
+test('buildPostgrestEqOrFilter safely quotes values and deduplicates identical conditions', () => {
+  const filter = buildPostgrestEqOrFilter([
+    { column: 'phone_normalized', value: '01712345678' },
+    { column: 'facebook_normalized', value: 'facebook.com/user,name/posts/123' },
+    { column: 'facebook_normalized', value: 'facebook.com/user,name/posts/123' },
+    { column: 'website_normalized', value: '' },
+  ]);
+  assert.equal(
+    filter,
+    'phone_normalized.eq."01712345678",facebook_normalized.eq."facebook.com/user,name/posts/123"'
+  );
+});
+

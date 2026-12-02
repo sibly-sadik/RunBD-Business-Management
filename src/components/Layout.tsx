@@ -55,6 +55,8 @@ interface LayoutProps {
   todayCallsPulseKey?: number;
   dueRenewals?: DueRenewalItem[];
   onMarkPaidCustomerRenewed?: (customerId: string) => void;
+  onRefreshData?: () => void;
+  isRefreshingData?: boolean;
   children: React.ReactNode;
 }
 
@@ -80,6 +82,8 @@ export function Layout({
   todayCallsPulseKey = 0,
   dueRenewals = [],
   onMarkPaidCustomerRenewed,
+  onRefreshData,
+  isRefreshingData = false,
   children,
 }: LayoutProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -497,6 +501,19 @@ export function Layout({
               </div>
             )}
 
+            {onRefreshData && (
+              <button
+                type="button"
+                data-testid="header-refresh-data-btn"
+                onClick={onRefreshData}
+                disabled={isRefreshingData}
+                title="Refresh workspace data"
+                aria-label="Refresh workspace data"
+                className="p-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60 transition-colors cursor-pointer"
+              >
+                <RefreshCw className={`w-4 h-4 ${isRefreshingData ? 'animate-spin text-emerald-500' : ''}`} />
+              </button>
+            )}
             <button
               type="button"
               onClick={onToggleTheme}

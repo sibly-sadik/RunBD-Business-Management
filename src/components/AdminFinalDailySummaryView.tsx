@@ -30,6 +30,7 @@ import {
   getLocalDateString,
   parseDateToYmd,
 } from '../utils/leadLogic';
+import { HistoryScopeRequest } from '../utils/supabaseQueryCache';
 import { StatusBadge } from './StatusBadge';
 
 interface AdminFinalDailySummaryViewProps {
@@ -40,6 +41,7 @@ interface AdminFinalDailySummaryViewProps {
   contentPosts: ContentPost[];
   paidCustomers?: PaidCustomer[];
   onDownloadCsv: (filename: string) => void;
+  onEnsureHistoricalScope?: (req: HistoryScopeRequest) => void | Promise<void>;
 }
 
 export function AdminFinalDailySummaryView({
@@ -50,12 +52,19 @@ export function AdminFinalDailySummaryView({
   contentPosts,
   paidCustomers = [],
   onDownloadCsv,
+  onEnsureHistoricalScope,
 }: AdminFinalDailySummaryViewProps) {
   const todayStr = getLocalDateString();
   const [selectedDate, setSelectedDate] = useState<string>(todayStr);
   const [showPrintModal, setShowPrintModal] = useState(false);
   const [printBlockedNotice, setPrintBlockedNotice] = useState(false);
   const isTodaySelected = selectedDate === todayStr;
+
+  useEffect(() => {
+    if (!onEnsureHistoricalScope) return;
+    if (!selectedDate || selectedDate === todayStr) return;
+    void onEnsureHistoricalScope({ kind: 'date', date: selectedDate });
+  }, [onEnsureHistoricalScope, selectedDate, todayStr]);
 
   useEffect(() => {
     if (!showPrintModal) return;

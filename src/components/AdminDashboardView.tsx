@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
   Database,
@@ -29,6 +29,7 @@ import {
   getLeadCollectedYmd,
   isWithinDateRange,
 } from '../utils/leadLogic';
+import { HistoryScopeRequest } from '../utils/supabaseQueryCache';
 import { AdminAgentDetailSection } from './AdminAgentDetailSection';
 import { KawsarPostsView } from './KawsarPostsView';
 import { RenewalAlertBanner } from './RenewalAlertBanner';
@@ -45,6 +46,7 @@ interface AdminDashboardViewProps {
   onMarkPaidCustomerRenewed: (customerId: string) => void;
   onOpenPaidCustomers: () => void;
   onDownloadDailyReport: (filename: string) => void;
+  onEnsureHistoricalScope?: (req: HistoryScopeRequest) => void | Promise<void>;
 }
 
 const DONUT_COLORS: Record<CallStatus, string> = {
@@ -70,6 +72,7 @@ export function AdminDashboardView({
   onMarkPaidCustomerRenewed,
   onOpenPaidCustomers,
   onDownloadDailyReport,
+  onEnsureHistoricalScope,
 }: AdminDashboardViewProps) {
   const [selectedAgentTab, setSelectedAgentTab] = useState<string>('overview');
   const [dateFilter, setDateFilter] = useState<DateRangeFilter>(() => {
@@ -80,6 +83,27 @@ export function AdminDashboardView({
       endDate: dhakaToday,
     };
   });
+
+  useEffect(() => {
+    if (!onEnsureHistoricalScope) return;
+    if (dateFilter.preset === 'today') return;
+    if (dateFilter.preset === 'week') {
+      void onEnsureHistoricalScope({ kind: 'week' });
+    } else if (dateFilter.preset === 'month') {
+      void onEnsureHistoricalScope({ kind: 'month' });
+    } else if (dateFilter.preset === 'all') {
+      void onEnsureHistoricalScope({ kind: 'all' });
+    } else if (
+      dateFilter.preset === 'custom' &&
+      (dateFilter.startDate || dateFilter.endDate)
+    ) {
+      void onEnsureHistoricalScope({
+        kind: 'custom',
+        startDate: dateFilter.startDate,
+        endDate: dateFilter.endDate,
+      });
+    }
+  }, [dateFilter.endDate, dateFilter.preset, dateFilter.startDate, onEnsureHistoricalScope]);
 
   const knownAgentIds = useMemo(
     () => new Set(agents.map((a) => a.id)),

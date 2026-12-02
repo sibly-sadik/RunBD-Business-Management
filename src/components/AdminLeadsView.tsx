@@ -32,6 +32,7 @@ import {
   openWhatsAppChat,
   parseDateToYmd,
 } from '../utils/leadLogic';
+import { HistoryScopeRequest } from '../utils/supabaseQueryCache';
 import { StatusBadge } from './StatusBadge';
 
 interface AdminLeadsViewProps {
@@ -46,6 +47,7 @@ interface AdminLeadsViewProps {
   onUpdateLeadStatus: (leadId: string, newStatus: CallStatus) => void;
   onCarryOverLeads: (input: CarryOverLeadsInput) => void;
   onExportCsv: () => void;
+  onEnsureHistoricalScope?: (req: HistoryScopeRequest) => void | Promise<void>;
 }
 
 export function AdminLeadsView({
@@ -60,9 +62,17 @@ export function AdminLeadsView({
   onUpdateLeadStatus,
   onCarryOverLeads,
   onExportCsv,
+  onEnsureHistoricalScope,
 }: AdminLeadsViewProps) {
   const [search, setSearch] = useState('');
   const [scopeFilter, setScopeFilter] = useState<AdminLeadsScope>('today_and_carryover');
+
+  useEffect(() => {
+    if (!onEnsureHistoricalScope) return;
+    if (scopeFilter === 'all') {
+      void onEnsureHistoricalScope({ kind: 'all' });
+    }
+  }, [onEnsureHistoricalScope, scopeFilter]);
   const [agentFilter, setAgentFilter] = useState<string>('ALL');
   const [statusFilter, setStatusFilter] = useState<CallStatus | 'ALL'>('ALL');
   const [selectedLeadIds, setSelectedLeadIds] = useState<string[]>([]);
