@@ -11,6 +11,8 @@ import { CALL_STATUSES, CallLog, CallStatus, Lead, User } from '../types';
 import {
   buildDhakaFollowUpIso,
   buildTelUrl,
+  convertBengaliDigitsToEnglish,
+  doesPhoneMatchSearch,
   formatBdPhoneDisplay,
   formatDateTime,
   formatTime,
@@ -20,6 +22,10 @@ import {
   normalizeBdPhone,
   openWhatsAppChat,
 } from '../utils/leadLogic';
+import {
+  handleBengaliSearchChange,
+  handleBengaliSearchPaste,
+} from '../utils/phoneInput';
 import { StatusBadge } from './StatusBadge';
 import { CopyPhoneButton } from './CopyPhoneButton';
 
@@ -74,13 +80,13 @@ export function AgentTodayCallsView({
   );
 
   const filteredCalls = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = convertBengaliDigitsToEnglish(searchQuery).trim().toLowerCase();
     return todayCalls.filter((c) => {
       if (statusFilter !== 'ALL' && c.newStatus !== statusFilter) return false;
       if (!q) return true;
       return (
         c.customerName.toLowerCase().includes(q) ||
-        c.phone.toLowerCase().includes(q) ||
+        doesPhoneMatchSearch(c.phone, q) ||
         c.notes.toLowerCase().includes(q)
       );
     });
@@ -228,7 +234,8 @@ export function AgentTodayCallsView({
                 aria-label="Search today calls"
                 placeholder="Search customer, phone, notes..."
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                onChange={(e) => handleBengaliSearchChange(e, setSearchQuery)}
+                onPaste={(e) => handleBengaliSearchPaste(e, searchQuery, setSearchQuery)}
                 className="w-full sm:w-60 pl-9 pr-3 py-2 text-xs rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 focus-visible:border-emerald-500"
               />
             </div>

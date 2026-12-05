@@ -1627,13 +1627,13 @@ export default function App() {
       storage.getLeads(),
       storage.getDeletedLeadIds()
     );
-    const localDup = findDuplicateLead(currentLeads, input.rawPhone, input.facebookLink);
+    const localDup = findDuplicateLead(currentLeads, normalizedPhone, input.facebookLink);
     if (localDup) {
       handleRecordDuplicateAttempt({
         collectorId: currentUser.id,
         collectorName: currentUser.name,
         attemptedName: input.customerName,
-        attemptedPhone: input.rawPhone,
+        attemptedPhone: normalizedPhone,
         attemptedFacebook: input.facebookLink,
         matchedBy: localDup.matchedBy,
         existingCollectorName: localDup.lead.collectorName,
@@ -1661,7 +1661,7 @@ export default function App() {
           collectorId: currentUser.id,
           collectorName: currentUser.name,
           attemptedName: input.customerName,
-          attemptedPhone: input.rawPhone,
+          attemptedPhone: normalizedPhone,
           attemptedFacebook: input.facebookLink,
           matchedBy,
           existingCollectorName: dbDup.existingLead.collectorName,
@@ -1711,7 +1711,7 @@ export default function App() {
             collectorId: currentUser.id,
             collectorName: currentUser.name,
             attemptedName: input.customerName,
-            attemptedPhone: input.rawPhone,
+            attemptedPhone: normalizedPhone,
             attemptedFacebook: input.facebookLink,
             matchedBy,
             existingCollectorName: existingLead.collectorName,
@@ -1738,7 +1738,7 @@ export default function App() {
       id: makeId('RBD'),
       customerName: normalizeVehicleType(input.customerName) || input.customerName.trim(),
       phone: normalizedPhone,
-      rawPhone: input.rawPhone,
+      rawPhone: normalizedPhone,
       facebookLink: input.facebookLink,
       normalizedFacebookLink: normalizeFacebookUrl(input.facebookLink),
       notes: input.notes,

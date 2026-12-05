@@ -1,7 +1,11 @@
 import { useMemo, useState } from 'react';
 import { History, Search } from 'lucide-react';
 import { AuditAction, AuditLog } from '../types';
-import { formatDateTime } from '../utils/leadLogic';
+import { convertBengaliDigitsToEnglish, formatDateTime } from '../utils/leadLogic';
+import {
+  handleBengaliSearchChange,
+  handleBengaliSearchPaste,
+} from '../utils/phoneInput';
 
 interface AdminAuditViewProps {
   auditLogs: AuditLog[];
@@ -35,17 +39,25 @@ export function AdminAuditView({ auditLogs }: AdminAuditViewProps) {
   const [actionFilter, setActionFilter] = useState<AuditAction | 'ALL'>('ALL');
 
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const q = convertBengaliDigitsToEnglish(search).trim().toLowerCase();
+    const qDigits = /^[\d\s+\-().]+$/.test(q) ? q.replace(/\D/g, '') : '';
     return [...auditLogs]
       .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
       .filter((log) => {
         if (actionFilter !== 'ALL' && log.action !== actionFilter) return false;
         if (!q) return true;
-        return (
+        if (
           log.actorName.toLowerCase().includes(q) ||
           log.details.toLowerCase().includes(q) ||
           ACTION_LABELS[log.action].toLowerCase().includes(q)
-        );
+        ) {
+          return true;
+        }
+        if (qDigits.length >= 4) {
+          const detailDigits = convertBengaliDigitsToEnglish(log.details).replace(/\D/g, '');
+          return detailDigits.includes(qDigits);
+        }
+        return false;
       });
   }, [auditLogs, search, actionFilter]);
 
@@ -69,7 +81,8 @@ export function AdminAuditView({ auditLogs }: AdminAuditViewProps) {
               aria-label="Search audit logs"
               placeholder="Search actor or details..."
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => handleBengaliSearchChange(e, setSearch)}
+              onPaste={(e) => handleBengaliSearchPaste(e, search, setSearch)}
               className="w-full pl-9 pr-3 py-2 text-xs rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 focus-visible:border-emerald-500"
             />
           </div>

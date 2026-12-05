@@ -31,14 +31,29 @@ export function authenticateUser(
   );
 }
 
+const BENGALI_DIGITS_REGEX = /[\u09E6-\u09EF]/g;
+
+/**
+ * Converts Unicode Bengali numerals (০-৯) to ASCII English numerals (0-9) 1:1
+ * while leaving all other characters untouched.
+ */
+export function convertBengaliDigitsToEnglish(raw: string): string {
+  if (!raw) return '';
+  return String(raw).replace(BENGALI_DIGITS_REGEX, (ch) =>
+    String(ch.charCodeAt(0) - 0x09e6)
+  );
+}
+
 /**
  * Normalizes Bangladeshi mobile numbers into canonical 11-digit format: 01XXXXXXXXX.
- * Strips spaces, dashes, parentheses, and country prefixes (+880, 880, 00880, +8800, leading 0).
+ * Automatically converts Bengali numerals (০-৯ -> 0-9), strips spaces, dashes, parentheses,
+ * and country prefixes (+880, 880, 00880, +8800, leading 0).
  * Returns null if the input is not a valid Bangladeshi mobile number (01[3-9]XXXXXXXX).
  */
 export function normalizeBdPhone(raw: string): string | null {
   if (!raw) return null;
-  const digits = raw.replace(/\D/g, '');
+  const english = convertBengaliDigitsToEnglish(raw);
+  const digits = english.replace(/\D/g, '');
 
   let normalized = digits;
   if (digits.startsWith('0088001') && digits.length === 16) {
@@ -64,13 +79,137 @@ export function normalizeBdPhone(raw: string): string | null {
 }
 
 /**
+ * Canonical phone normalizer alias for RunBD phone fields (Bengali & English digits -> 01XXXXXXXXX).
+ */
+export function normalizePhoneNumber(raw: string): string | null {
+  return normalizeBdPhone(raw);
+}
+
+/**
+ * Resolves a pasted string into a phone input field, converting Bengali numerals to English,
+ * normalizing full Bangladeshi numbers (+880 / 880 / spaces / dashes -> 01XXXXXXXXX),
+ * and preserving cursor placement for partial pastes.
+ */
+export function resolvePhoneInputPaste(
+  currentValue: string,
+  pastedText: string,
+  selectionStart: number | null,
+  selectionEnd: number | null
+): { value: string; cursor: number } {
+  const englishCurrent = convertBengaliDigitsToEnglish(currentValue);
+  const englishPaste = convertBengaliDigitsToEnglish(pastedText);
+  const start =
+    selectionStart === null || selectionStart === undefined
+      ? englishCurrent.length
+      : Math.max(0, Math.min(selectionStart, englishCurrent.length));
+  const end =
+    selectionEnd === null || selectionEnd === undefined
+      ? start
+      : Math.max(start, Math.min(selectionEnd, englishCurrent.length));
+
+  const before = englishCurrent.slice(0, start);
+  const after = englishCurrent.slice(end);
+  const combined = before + englishPaste + after;
+
+  const canonical = normalizePhoneNumber(combined);
+  if (canonical) {
+    return { value: canonical, cursor: canonical.length };
+  }
+
+  const cleanedChunk = /\d/.test(englishPaste)
+    ? englishPaste.replace(/[^\d+]/g, '')
+    : englishPaste.trim();
+  const nextVal = before + cleanedChunk + after;
+  return {
+    value: nextVal,
+    cursor: before.length + cleanedChunk.length,
+  };
+}
+
+/**
+ * Resolves a pasted string into a search/filter box, converting Bengali numerals to English
+ * and normalizing phone-only pasted strings (e.g. +৮৮০ ১৭৪০-৮০৩৪৪৭ -> 01740803447) while
+ * leaving text/name searches untouched.
+ */
+export function resolveSearchInputPaste(
+  currentValue: string,
+  pastedText: string,
+  selectionStart: number | null,
+  selectionEnd: number | null
+): { value: string; cursor: number } {
+  const englishCurrent = convertBengaliDigitsToEnglish(currentValue);
+  const englishPaste = convertBengaliDigitsToEnglish(pastedText);
+  const start =
+    selectionStart === null || selectionStart === undefined
+      ? englishCurrent.length
+      : Math.max(0, Math.min(selectionStart, englishCurrent.length));
+  const end =
+    selectionEnd === null || selectionEnd === undefined
+      ? start
+      : Math.max(start, Math.min(selectionEnd, englishCurrent.length));
+
+  const before = englishCurrent.slice(0, start);
+  const after = englishCurrent.slice(end);
+
+  const isPhoneLikePaste =
+    /^[\s+\-()\d.]+$/.test(englishPaste.trim()) && /\d/.test(englishPaste);
+
+  if (isPhoneLikePaste) {
+    if (!before.trim() && !after.trim()) {
+      const canonical = normalizePhoneNumber(englishPaste);
+      if (canonical) {
+        return { value: canonical, cursor: canonical.length };
+      }
+    }
+    const cleaned = englishPaste.replace(/[\s\-()]/g, '');
+    const nextVal = before + cleaned + after;
+    const canonicalCombined = normalizePhoneNumber(nextVal);
+    if (canonicalCombined && /^[\s+\-()\d.]+$/.test(nextVal.trim())) {
+      return { value: canonicalCombined, cursor: canonicalCombined.length };
+    }
+    return { value: nextVal, cursor: before.length + cleaned.length };
+  }
+
+  const nextVal = before + englishPaste + after;
+  return { value: nextVal, cursor: before.length + englishPaste.length };
+}
+
+/**
+ * Matches a stored phone number against a search query (supports Bengali digits, spaces, dashes, +880/880).
+ */
+export function doesPhoneMatchSearch(recordPhone: string, rawQuery: string): boolean {
+  const q = convertBengaliDigitsToEnglish(rawQuery).trim().toLowerCase();
+  if (!q) return false;
+  const normRecord =
+    normalizeBdPhone(recordPhone) ?? convertBengaliDigitsToEnglish(recordPhone);
+  if (normRecord.toLowerCase().includes(q)) return true;
+  const display = formatBdPhoneDisplay(normRecord).toLowerCase();
+  if (display.includes(q)) return true;
+
+  if (/^[\d\s+\-().]+$/.test(q)) {
+    const qDigits = q.replace(/\D/g, '');
+    if (qDigits.length >= 3) {
+      const recDigits = normRecord.replace(/\D/g, '');
+      if (recDigits.includes(qDigits)) return true;
+      const qCanonical = normalizeBdPhone(q);
+      if (qCanonical && recDigits.includes(qCanonical)) return true;
+      const qStrippedPrefix = qDigits.replace(/^(00880|880|88)/, '');
+      if (qStrippedPrefix.length >= 3 && recDigits.includes(qStrippedPrefix)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+/**
  * Strips spaces, punctuation, and BD country prefixes (+880, 880, 00880, leading 0)
  * to produce a 10-digit core comparison key (1XXXXXXXXX) for strict duplicate matching.
  */
 export function extractPhoneCoreKey(raw: string): string {
   const canonical = normalizeBdPhone(raw);
   if (canonical) return canonical.slice(1); // 1XXXXXXXXX
-  const digits = raw.replace(/\D/g, '');
+  const digits = convertBengaliDigitsToEnglish(raw).replace(/\D/g, '');
   if (!digits) return '';
   return digits.replace(/^(00880|880|88)/, '').replace(/^0+/, '');
 }
@@ -90,7 +229,7 @@ export function formatBdPhoneDisplay(phone: string): string {
 export function getCopyablePhoneNumber(rawPhone: string): string {
   const norm = normalizeBdPhone(rawPhone);
   if (norm) return norm;
-  const trimmed = String(rawPhone ?? '').trim();
+  const trimmed = convertBengaliDigitsToEnglish(String(rawPhone ?? '')).trim();
   const digits = trimmed.replace(/\D/g, '');
   if (digits.startsWith('8801') && digits.length === 13) {
     return `0${digits.slice(2)}`;
@@ -2620,7 +2759,7 @@ export function filterAgentAssignedQueueLeads(
   statusFilter: CallStatus | 'ALL',
   searchQuery: string = ''
 ): Lead[] {
-  const q = searchQuery.trim().toLowerCase();
+  const q = convertBengaliDigitsToEnglish(searchQuery).trim().toLowerCase();
   return leads.filter((l) => {
     if (statusFilter === 'ALL') {
       if (l.status === 'Done') return false;
@@ -2630,7 +2769,7 @@ export function filterAgentAssignedQueueLeads(
     if (!q) return true;
     return (
       l.customerName.toLowerCase().includes(q) ||
-      l.phone.toLowerCase().includes(q) ||
+      doesPhoneMatchSearch(l.phone, q) ||
       l.lastCallNotes.toLowerCase().includes(q) ||
       l.notes.toLowerCase().includes(q)
     );

@@ -17,6 +17,8 @@ import {
   buildTelUrl,
   CarryOverAssignMode,
   CarryOverLeadsInput,
+  convertBengaliDigitsToEnglish,
+  doesPhoneMatchSearch,
   filterAdminDistributionLeads,
   filterTodayLeads,
   formatBdPhoneDisplay,
@@ -32,6 +34,10 @@ import {
   openWhatsAppChat,
   parseDateToYmd,
 } from '../utils/leadLogic';
+import {
+  handleBengaliSearchChange,
+  handleBengaliSearchPaste,
+} from '../utils/phoneInput';
 import { HistoryScopeRequest } from '../utils/supabaseQueryCache';
 import { StatusBadge } from './StatusBadge';
 
@@ -117,7 +123,7 @@ export function AdminLeadsView({
   );
 
   const filteredLeads = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const q = convertBengaliDigitsToEnglish(search).trim().toLowerCase();
     return scopedLeads
       .filter((l) => {
         if (agentFilter === 'UNASSIGNED' && l.assignedAgentId !== null) return false;
@@ -127,7 +133,7 @@ export function AdminLeadsView({
         if (!q) return true;
         return (
           l.customerName.toLowerCase().includes(q) ||
-          l.phone.includes(q) ||
+          doesPhoneMatchSearch(l.phone, q) ||
           l.collectorName.toLowerCase().includes(q) ||
           (l.assignedAgentName ?? '').toLowerCase().includes(q) ||
           l.notes.toLowerCase().includes(q) ||
@@ -400,7 +406,8 @@ export function AdminLeadsView({
               aria-label="Search all leads"
               placeholder="Search customer, phone, collector, agent..."
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => handleBengaliSearchChange(e, setSearch)}
+              onPaste={(e) => handleBengaliSearchPaste(e, search, setSearch)}
               className="w-full pl-9 pr-3 py-2 text-xs rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
             />
           </div>

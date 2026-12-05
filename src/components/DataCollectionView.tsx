@@ -25,6 +25,7 @@ import {
   VEHICLE_TYPES,
 } from '../types';
 import {
+  convertBengaliDigitsToEnglish,
   detectDeviceClockAhead,
   filterCollectorTodayLeads,
   filterTodayDuplicateAttempts,
@@ -35,10 +36,14 @@ import {
   getAuthoritativeDhakaTodayYmd,
   getEstimatedServerNow,
   LeadEditInput,
-  normalizeBdPhone,
+  normalizePhoneNumber,
   openWhatsAppChat,
   parseCsvLeads,
 } from '../utils/leadLogic';
+import {
+  handleBengaliPhoneChange,
+  handleBengaliPhonePaste,
+} from '../utils/phoneInput';
 import { StatusBadge } from './StatusBadge';
 
 interface DataCollectionViewProps {
@@ -147,7 +152,7 @@ export function DataCollectionView({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [editingLead, deletingLead, savingEdit, deletingBusy]);
 
-  const editNormalizedPhone = useMemo(() => normalizeBdPhone(editPhone), [editPhone]);
+  const editNormalizedPhone = useMemo(() => normalizePhoneNumber(editPhone), [editPhone]);
   const editLiveDuplicate = useMemo(() => {
     if (!editingLead) return null;
     if (!editPhone.trim() && !editFacebookLink.trim()) return null;
@@ -179,7 +184,7 @@ export function DataCollectionView({
       return;
     }
 
-    const normalized = normalizeBdPhone(editPhone);
+    const normalized = normalizePhoneNumber(editPhone);
     if (!normalized) {
       setEditError('Enter a valid Bangladeshi phone number (e.g. 01712345678).');
       return;
@@ -237,7 +242,7 @@ export function DataCollectionView({
   };
 
   // Real-time normalization & duplicate detection
-  const normalizedPhone = useMemo(() => normalizeBdPhone(rawPhone), [rawPhone]);
+  const normalizedPhone = useMemo(() => normalizePhoneNumber(rawPhone), [rawPhone]);
   const liveDuplicate = useMemo(() => {
     if (!rawPhone.trim() && !facebookLink.trim()) return null;
     return findDuplicateLead(allLeads, rawPhone, facebookLink);
@@ -290,7 +295,9 @@ export function DataCollectionView({
         collectorId: currentUser.id,
         collectorName: currentUser.name,
         attemptedName: customerName.trim(),
-        attemptedPhone: rawPhone.trim(),
+        attemptedPhone:
+          normalizePhoneNumber(rawPhone) ??
+          convertBengaliDigitsToEnglish(rawPhone).trim(),
         attemptedFacebook: facebookLink.trim(),
         matchedBy: dup.matchedBy,
         existingCollectorName: dup.lead.collectorName,
@@ -311,7 +318,7 @@ export function DataCollectionView({
   };
 
   const runEarlyPhoneCheck = async (trigger: 'blur' | 'button') => {
-    const targetPhone = normalizeBdPhone(rawPhone);
+    const targetPhone = normalizePhoneNumber(rawPhone);
     if (!targetPhone) {
       if (trigger === 'button') {
         setPhoneCheck({
@@ -434,7 +441,8 @@ export function DataCollectionView({
         collectorId: currentUser.id,
         collectorName: currentUser.name,
         attemptedName: customerName.trim(),
-        attemptedPhone: rawPhone.trim(),
+        attemptedPhone:
+          normalizedPhone ?? convertBengaliDigitsToEnglish(rawPhone).trim(),
         attemptedFacebook: facebookLink.trim(),
         matchedBy: activeDuplicate.matchedBy,
         existingCollectorName: activeDuplicate.lead.collectorName,
@@ -458,7 +466,7 @@ export function DataCollectionView({
     try {
       const res = await onAddSingleLead({
         customerName: customerName.trim(),
-        rawPhone: rawPhone.trim(),
+        rawPhone: normalizedPhone,
         facebookLink: facebookLink.trim(),
         notes: notes.trim(),
       });
@@ -736,13 +744,24 @@ export function DataCollectionView({
                   placeholder="+8801712345678 or 01712345678"
                   value={rawPhone}
                   onChange={(e) => {
+                    handleBengaliPhoneChange(e, setRawPhone);
                     phoneCheckReqRef.current += 1;
                     inFlightPhoneRef.current = '';
                     recordedDupPhoneRef.current = '';
-                    setRawPhone(e.target.value);
                     setSheetDuplicate(null);
                     setPhoneCheck({ status: 'idle', phone: '' });
                     setFormError('');
+                  }}
+                  onPaste={(e) => {
+                    const pasted = handleBengaliPhonePaste(e, rawPhone, setRawPhone);
+                    if (pasted !== null) {
+                      phoneCheckReqRef.current += 1;
+                      inFlightPhoneRef.current = '';
+                      recordedDupPhoneRef.current = '';
+                      setSheetDuplicate(null);
+                      setPhoneCheck({ status: 'idle', phone: '' });
+                      setFormError('');
+                    }
                   }}
                   onBlur={(e) => {
                     if (e.relatedTarget === submitBtnRef.current) return;
@@ -1479,8 +1498,12 @@ export function DataCollectionView({
                     required
                     value={editPhone}
                     onChange={(e) => {
-                      setEditPhone(e.target.value);
+                      handleBengaliPhoneChange(e, setEditPhone);
                       if (editError) setEditError('');
+                    }}
+                    onPaste={(e) => {
+                      const pasted = handleBengaliPhonePaste(e, editPhone, setEditPhone);
+                      if (pasted !== null && editError) setEditError('');
                     }}
                     placeholder="017XXXXXXXX"
                     className="w-full px-3 py-2 text-xs font-mono rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"

@@ -27,17 +27,25 @@ import {
   buildTelUrl,
   computeDaysRemaining,
   computeEffectiveRenewalStatus,
+  convertBengaliDigitsToEnglish,
+  doesPhoneMatchSearch,
   doesRecordMatchAgent,
   extractPhoneCoreKey,
   formatBdPhoneDisplay,
   generatePaidCustomersCsv,
   getDhakaDateString,
-  normalizeBdPhone,
+  normalizePhoneNumber,
   openWhatsAppChat,
   PAID_PACKAGE_PRESETS,
   PaidCustomerCreateInput,
   PaidCustomerEditInput,
 } from '../utils/leadLogic';
+import {
+  handleBengaliPhoneChange,
+  handleBengaliPhonePaste,
+  handleBengaliSearchChange,
+  handleBengaliSearchPaste,
+} from '../utils/phoneInput';
 import { CopyPhoneButton } from './CopyPhoneButton';
 
 interface PaidCustomersViewProps {
@@ -175,7 +183,7 @@ export function PaidCustomersView({
 
   const liveAddDuplicate = useMemo(() => {
     if (!isAddModalOpen) return null;
-    const norm = normalizeBdPhone(addPhone);
+    const norm = normalizePhoneNumber(addPhone);
     const core = extractPhoneCoreKey(norm || addPhone);
     if (!core || core.length < 10) return null;
     return (
@@ -224,7 +232,7 @@ export function PaidCustomersView({
   }, [scopedCustomers]);
 
   const filteredItems = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const q = convertBengaliDigitsToEnglish(search).trim().toLowerCase();
     return scopedCustomers
       .filter(({ customer, daysRemaining, effectiveStatus }) => {
         if (isAdmin && agentFilter !== 'ALL') {
@@ -250,7 +258,7 @@ export function PaidCustomersView({
         if (!q) return true;
         return (
           customer.customerName.toLowerCase().includes(q) ||
-          customer.phone.includes(q) ||
+          doesPhoneMatchSearch(customer.phone, q) ||
           (customer.packageName ?? '').toLowerCase().includes(q) ||
           (customer.assignedAgentName ?? '').toLowerCase().includes(q) ||
           (customer.notes ?? '').toLowerCase().includes(q)
@@ -299,7 +307,7 @@ export function PaidCustomersView({
       return;
     }
 
-    const normalizedPhone = normalizeBdPhone(editPhone);
+    const normalizedPhone = normalizePhoneNumber(editPhone);
     if (!normalizedPhone) {
       setEditError('Enter a valid Bangladeshi phone number (e.g. 01712345678).');
       return;
@@ -353,7 +361,7 @@ export function PaidCustomersView({
       return;
     }
 
-    const normalizedPhone = normalizeBdPhone(addPhone);
+    const normalizedPhone = normalizePhoneNumber(addPhone);
     if (!normalizedPhone) {
       setAddError('Enter a valid Bangladeshi phone number (e.g. 01712345678).');
       return;
@@ -504,7 +512,8 @@ export function PaidCustomersView({
               aria-label="Search paid customers"
               placeholder="Search customer, phone, package, or agent..."
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => handleBengaliSearchChange(e, setSearch)}
+              onPaste={(e) => handleBengaliSearchPaste(e, search, setSearch)}
               className="w-full pl-9 pr-3 py-2 text-xs rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 focus-visible:border-emerald-500"
             />
           </div>
@@ -985,7 +994,14 @@ export function PaidCustomersView({
                     type="tel"
                     required
                     value={editPhone}
-                    onChange={(e) => setEditPhone(e.target.value)}
+                    onChange={(e) => {
+                      handleBengaliPhoneChange(e, setEditPhone);
+                      if (editError) setEditError(null);
+                    }}
+                    onPaste={(e) => {
+                      const pasted = handleBengaliPhonePaste(e, editPhone, setEditPhone);
+                      if (pasted !== null && editError) setEditError(null);
+                    }}
                     className="w-full px-3 py-2 text-xs font-mono rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
                   />
                 </div>
@@ -1217,8 +1233,12 @@ export function PaidCustomersView({
                     required
                     value={addPhone}
                     onChange={(e) => {
-                      setAddPhone(e.target.value);
+                      handleBengaliPhoneChange(e, setAddPhone);
                       if (addError) setAddError(null);
+                    }}
+                    onPaste={(e) => {
+                      const pasted = handleBengaliPhonePaste(e, addPhone, setAddPhone);
+                      if (pasted !== null && addError) setAddError(null);
                     }}
                     placeholder="01712345678"
                     className="w-full px-3 py-2 text-xs font-mono rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"

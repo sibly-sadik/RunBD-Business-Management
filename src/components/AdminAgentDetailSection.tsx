@@ -18,7 +18,9 @@ import {
 } from '../types';
 import {
   buildTelUrl,
+  convertBengaliDigitsToEnglish,
   deduplicateSameDayCallLogs,
+  doesPhoneMatchSearch,
   doesRecordMatchAgent,
   formatBdPhoneDisplay,
   formatDateTime,
@@ -30,6 +32,10 @@ import {
   openWhatsAppChat,
   reconcileConfirmedOrders,
 } from '../utils/leadLogic';
+import {
+  handleBengaliSearchChange,
+  handleBengaliSearchPaste,
+} from '../utils/phoneInput';
 import { StatusBadge } from './StatusBadge';
 
 interface AdminAgentDetailSectionProps {
@@ -126,13 +132,13 @@ export function AdminAgentDetailSection({
       : 0;
 
   const filteredLeads = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const q = convertBengaliDigitsToEnglish(search).trim().toLowerCase();
     return rangeLeads.filter((l) => {
       if (statusFilter !== 'ALL' && l.status !== statusFilter) return false;
       if (!q) return true;
       return (
         l.customerName.toLowerCase().includes(q) ||
-        l.phone.includes(q) ||
+        doesPhoneMatchSearch(l.phone, q) ||
         l.lastCallNotes.toLowerCase().includes(q)
       );
     });
@@ -283,7 +289,8 @@ export function AdminAgentDetailSection({
                 aria-label={`Search ${agent.name}'s leads`}
                 placeholder="Search customer or phone..."
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(e) => handleBengaliSearchChange(e, setSearch)}
+                onPaste={(e) => handleBengaliSearchPaste(e, search, setSearch)}
                 className="w-full sm:w-56 pl-9 pr-3 py-2 text-xs rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 focus-visible:border-emerald-500"
               />
             </div>

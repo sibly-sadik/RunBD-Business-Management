@@ -39,6 +39,10 @@ import {
   reconcileConfirmedOrders,
 } from '../utils/leadLogic';
 import { DONE_LAND_PULSE_MS } from '../utils/doneFlyLogic';
+import {
+  handleBengaliSearchChange,
+  handleBengaliSearchPaste,
+} from '../utils/phoneInput';
 import { CopyPhoneButton } from './CopyPhoneButton';
 import { RenewalAlertBanner } from './RenewalAlertBanner';
 import { StatusBadge } from './StatusBadge';
@@ -543,7 +547,8 @@ export function AgentWorkspaceView({
                 aria-label="Search assigned leads"
                 placeholder="Search name or phone..."
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                onChange={(e) => handleBengaliSearchChange(e, setSearchQuery)}
+                onPaste={(e) => handleBengaliSearchPaste(e, searchQuery, setSearchQuery)}
                 className="w-full sm:w-56 pl-9 pr-3 py-2 text-xs rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 focus-visible:border-emerald-500"
               />
             </div>

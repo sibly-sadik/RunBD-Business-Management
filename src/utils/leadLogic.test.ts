@@ -10,6 +10,7 @@ import {
   buildWhatsAppUrl,
   carryOverPendingLeads,
   clampDateToDhakaToday,
+  convertBengaliDigitsToEnglish,
   normalizeWhatsAppPhone,
   openWhatsAppChat,
   WHATSAPP_WINDOW_NAME,
@@ -24,6 +25,7 @@ import {
   sanitizePaidPackageName,
   deduplicateSameDayCallLogs,
   detectDeviceClockAhead,
+  doesPhoneMatchSearch,
   doesRecordMatchAgent,
   doesRecordMatchCollector,
   filterAdminDistributionLeads,
@@ -62,6 +64,7 @@ import {
   isValidPostUrl,
   normalizeBdPhone,
   normalizeFacebookUrl,
+  normalizePhoneNumber,
   normalizePostUrl,
   normalizeVehicleType,
   PAID_PACKAGE_PRESETS,
@@ -70,6 +73,8 @@ import {
   reconcileConfirmedOrders,
   reconcileConfirmedOrdersFromCallsAndPaid,
   renewPaidCustomer,
+  resolvePhoneInputPaste,
+  resolveSearchInputPaste,
   updateLeadDetails,
   updatePaidCustomerDetails,
   upsertTodayCallLogInList,
@@ -2229,5 +2234,97 @@ test('reconcileConfirmedOrders & Analytics/FinalDailySummary reconcile Paid Cust
   assert.ok(csv.includes('2026-11-30,Kathy,1,1,0,0,100%'));
   assert.ok(csv.includes('2026-11-30,TOTAL,2,3,0,0,100%'));
 });
+
+test('convertBengaliDigitsToEnglish and normalizePhoneNumber handle Bengali digits, spaces, dashes, and +880/880 prefixes', () => {
+  assert.equal(convertBengaliDigitsToEnglish('০১৭৪০৮০৩৪৪৭'), '01740803447');
+  assert.equal(convertBengaliDigitsToEnglish('+৮৮০ ১৭৪০-৮০৩৪৪৭'), '+880 1740-803447');
+  assert.equal(convertBengaliDigitsToEnglish('Car ০১২৩৪৫৬৭৮৯'), 'Car 0123456789');
+
+  assert.equal(normalizePhoneNumber('০১৭৪০৮০৩৪৪৭'), '01740803447');
+  assert.equal(normalizePhoneNumber('০১৭৪০-৮০৩-৪৪৭'), '01740803447');
+  assert.equal(normalizePhoneNumber('+৮৮০ ১৭৪০-৮০৩৪৪৭'), '01740803447');
+  assert.equal(normalizePhoneNumber('৮৮০১৭৪০৮০৩৪৪৭'), '01740803447');
+  assert.equal(normalizePhoneNumber('০০৮৮০১৭৪০৮০৩৪৪৭'), '01740803447');
+  assert.equal(normalizeBdPhone('০১৭৪০৮০৩৪৪৭'), '01740803447');
+  assert.equal(normalizePhoneNumber('০১২৩৪৫৬৭৮৯০'), null); // 012 is invalid operator
+});
+
+test('resolvePhoneInputPaste and resolveSearchInputPaste convert Bengali digits, strip spaces/dashes/+880, and preserve cursor', () => {
+  // Full Bengali phone paste
+  assert.deepEqual(resolvePhoneInputPaste('', '০১৭৪০৮০৩৪৪৭', 0, 0), {
+    value: '01740803447',
+    cursor: 11,
+  });
+
+  // Full +880 formatted Bengali/English paste
+  assert.deepEqual(resolvePhoneInputPaste('', '+৮৮০ ১৭৪০-৮০৩৪৪৭', 0, 0), {
+    value: '01740803447',
+    cursor: 11,
+  });
+  assert.deepEqual(resolvePhoneInputPaste('', '880 1740-803447', 0, 0), {
+    value: '01740803447',
+    cursor: 11,
+  });
+
+  // Partial paste at cursor in the middle preserves position cleanly
+  assert.deepEqual(resolvePhoneInputPaste('0173447', '৪০৮০', 3, 3), {
+    value: '01740803447',
+    cursor: 11,
+  });
+  assert.deepEqual(resolvePhoneInputPaste('017447', '০-৮', 3, 3), {
+    value: '01708447',
+    cursor: 5,
+  });
+
+  // Search box paste normalizes phone-like pastes while keeping text intact
+  assert.deepEqual(resolveSearchInputPaste('', '+৮৮০ ১৭৪০-৮০৩৪৪৭', 0, 0), {
+    value: '01740803447',
+    cursor: 11,
+  });
+  assert.deepEqual(resolveSearchInputPaste('', 'Jahid ০১৭৪০', 0, 0), {
+    value: 'Jahid 01740',
+    cursor: 11,
+  });
+});
+
+test('duplicate detection, CSV parsing, Paid Customer creation, and search filters match Bengali numeral inputs seamlessly', () => {
+  // Duplicate check matches English stored lead when given Bengali numerals
+  const dup = findDuplicateLead(existingLeads, '০১৭১১-২২৩৩৪৪', '');
+  assert.ok(dup);
+  assert.equal(dup?.matchedBy, 'phone');
+  assert.equal(dup?.lead.id, 'L-1');
+
+  // CSV parsing handles Bengali digits cleanly
+  const csvRows = parseCsvLeads('Vehicle_Type,Phone,Facebook_Link\nBike,+৮৮০ ১৭৪০-৮০৩৪৪৭,', existingLeads);
+  assert.equal(csvRows.length, 1);
+  assert.equal(csvRows[0]?.status, 'valid');
+  assert.equal(csvRows[0]?.normalizedPhone, '01740803447');
+
+  // Paid customer creation converts Bengali digits to English 01XXXXXXXXX
+  const paidRes = createManualPaidCustomer(
+    {
+      customerName: 'Car',
+      phone: '০১৭৪০-৮০৩৪৪৭',
+      assignedAgentId: 'a1',
+      assignedAgentName: 'Tanjin',
+      packageName: '1-Month Package',
+      confirmedDate: '2026-12-04',
+    },
+    []
+  );
+  assert.equal(paidRes.ok, true);
+  assert.equal(paidRes.customer?.phone, '01740803447');
+
+  // Search matcher finds English phone from Bengali, formatted, or partial queries
+  assert.equal(doesPhoneMatchSearch('01740803447', '০১৭৪০৮০৩৪৪৭'), true);
+  assert.equal(doesPhoneMatchSearch('01740803447', '+৮৮০ ১৭৪০-৮০৩৪৪৭'), true);
+  assert.equal(doesPhoneMatchSearch('01740803447', '৮০৩৪৪৭'), true);
+  assert.equal(doesPhoneMatchSearch('01740803447', 'Car'), false);
+
+  const filteredQueue = filterAgentAssignedQueueLeads(existingLeads, 'ALL', '০১৭১১-২২৩৩৪৪');
+  assert.equal(filteredQueue.length, 1);
+  assert.equal(filteredQueue[0]?.id, 'L-1');
+});
+
 
 
