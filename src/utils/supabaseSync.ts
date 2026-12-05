@@ -27,6 +27,7 @@ import {
   normalizePostUrl,
   normalizeVehicleType,
   parseDateToYmd,
+  resolveLeadCollectionDateRaw,
   sanitizePaidPackageName,
 } from './leadLogic';
 import { FALLBACK_GOOGLE_SHEETS_WEBHOOK_URL } from './sheetsSync';
@@ -223,6 +224,17 @@ export function rowToLead(row: SupabaseLeadRow): Lead {
   const collectorName = row.collector_name?.trim() || 'Unknown';
   const assignedAgentName = row.assigned_agent_name?.trim() || null;
   const facebookLink = row.facebook_link ?? '';
+  const resolvedCreatedAt =
+    row.created_at &&
+    row.created_at.trim() &&
+    row.created_at.trim() !== '1970-01-01T00:00:00.000Z'
+      ? row.created_at
+      : resolveLeadCollectionDateRaw({
+          created_at: row.created_at,
+          collected_date: row.collected_date,
+          updated_at: row.updated_at,
+        }) || row.created_at;
+
   return {
     id: row.id,
     customerName: normalizeVehicleType(row.customer_name) || row.customer_name,
@@ -241,7 +253,7 @@ export function rowToLead(row: SupabaseLeadRow): Lead {
     status: sanitizeCallStatus(row.status),
     followUpAt: row.follow_up_at,
     lastCallNotes: row.last_call_notes ?? '',
-    createdAt: row.created_at,
+    createdAt: resolvedCreatedAt,
     updatedAt: row.updated_at,
     collectedDate: row.collected_date,
     date: row.collected_date,

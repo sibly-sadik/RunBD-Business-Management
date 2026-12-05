@@ -3,7 +3,12 @@ import { describe, it } from 'node:test';
 import vm from 'node:vm';
 import { GOOGLE_APPS_SCRIPT_CODE } from '../data/seedData';
 import { CallLog, ContentPost, DuplicateAttempt, Lead, PaidCustomer } from '../types';
-import { extractPhoneCoreKey, filterTodayLeads, normalizeBdPhone } from './leadLogic';
+import {
+  extractPhoneCoreKey,
+  filterTodayLeads,
+  formatLeadAddedOnLabel,
+  normalizeBdPhone,
+} from './leadLogic';
 import {
   buildSheetsSyncChunks,
   DEFAULT_SHEETS_BATCH_SIZE,
@@ -2972,7 +2977,71 @@ describe('Kawsar_Posts_Log TikTok, Instagram, and Twitter links in sheetsSync an
     assert.equal(merged[0].packageName, '3-Month Package');
     assert.equal(merged[0].renewalStatus, 'Renewed');
   });
+
+  it('parseLeadDuplicateCheckResponse resolves real collection dates when Historical Sheet createdAt is empty string', () => {
+    const emptyCreatedWithUpdatedAt = parseLeadDuplicateCheckResponse({
+      ok: true,
+      isDuplicate: true,
+      matchedBy: 'phone',
+      lead: {
+        id: 'RBD-IMP-14364',
+        customerName: 'Unknown Customer',
+        phone: '01790495199',
+        facebookLink: '',
+        collectorName: 'User',
+        assignedAgentName: 'Agent',
+        status: 'Interested',
+        createdAt: '',
+        updatedAt: '2026-11-20T04:35:32.000Z',
+      },
+    });
+    assert.equal(emptyCreatedWithUpdatedAt?.ok, true);
+    assert.equal(emptyCreatedWithUpdatedAt?.existingLead?.createdAt, '2026-11-20T04:35:32.000Z');
+    assert.equal(emptyCreatedWithUpdatedAt?.existingLead?.fromHistoricalSheet, true);
+    assert.equal(
+      formatLeadAddedOnLabel(emptyCreatedWithUpdatedAt?.existingLead),
+      'Nov 20, 2026, 10:35 AM • Historical Sheet'
+    );
+
+    const bareSheetDate = parseLeadDuplicateCheckResponse({
+      ok: true,
+      isDuplicate: true,
+      matchedBy: 'phone',
+      lead: {
+        id: 'SHEET-ROW-5',
+        customerName: 'Car',
+        phone: '01711223344',
+        collectorName: 'Historical Sheet',
+        status: 'Pending',
+        createdAt: '',
+        date: '2026-11-28',
+      },
+    });
+    assert.equal(bareSheetDate?.existingLead?.createdAt, '2026-11-28');
+    assert.equal(bareSheetDate?.existingLead?.collectedDate, '2026-11-28');
+    assert.equal(
+      formatLeadAddedOnLabel(bareSheetDate?.existingLead),
+      'Nov 28, 2026 • Historical Sheet'
+    );
+
+    const trulyDateless = parseLeadDuplicateCheckResponse({
+      ok: true,
+      isDuplicate: true,
+      matchedBy: 'phone',
+      lead: {
+        id: 'SHEET-NO-DATE',
+        customerName: 'Bike',
+        phone: '01811223344',
+        collectorName: 'Historical Sheet',
+        status: 'Pending',
+        createdAt: '',
+      },
+    });
+    assert.equal(trulyDateless?.existingLead?.createdAt, HISTORICAL_FALLBACK_ISO);
+    assert.equal(formatLeadAddedOnLabel(trulyDateless?.existingLead), 'Historical Sheet');
+  });
 });
+
 
 
 

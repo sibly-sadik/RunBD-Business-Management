@@ -37,6 +37,7 @@ import {
 } from './types';
 import {
   assignLeadsRoundRobin,
+  appendRepeatSellerNote,
   CarryOverLeadsInput,
   carryOverPendingLeads,
   clampDateToDhakaToday,
@@ -57,6 +58,7 @@ import {
   findDuplicateLead,
   findDuplicatePost,
   findExistingTodayCallLog,
+  formatLeadAddedOnLabel,
   formatShortDate,
   getActiveAgents,
   getAgentTodayCallLogs,
@@ -66,6 +68,7 @@ import {
   getLeadCollectedYmd,
   getLocalDateString,
   getScheduledFollowUps,
+  hasRepeatSellerTag,
   isValidPostUrl,
   LeadEditInput,
   normalizeBdPhone,
@@ -77,6 +80,7 @@ import {
   parseDateToYmd,
   reconcileConfirmedOrders,
   renewPaidCustomer,
+  resolveLeadCollectionDateRaw,
   updateLeadDetails,
   updatePaidCustomerDetails,
   upsertTodayCallLogInList,
@@ -1472,12 +1476,18 @@ export default function App() {
     };
     setDuplicateAttempts((prev) => [record, ...prev]);
     void saveDuplicateAttemptInSupabase(record, existingLeadId).catch(() => {});
+    const addedOnText = formatLeadAddedOnLabel(
+      {
+        id: existingLeadId,
+        createdAt: attempt.existingDate,
+        collectorName: attempt.existingCollectorName,
+      },
+      { includeTime: false }
+    );
     addToast(
       'warning',
       'Duplicate Lead Blocked',
-      `Already added by ${attempt.existingCollectorName} on ${formatShortDate(
-        attempt.existingDate
-      )}`
+      `Already added by ${attempt.existingCollectorName} (${addedOnText})`
     );
   };
 
@@ -1496,6 +1506,8 @@ export default function App() {
             u.name.toLowerCase() === summary.assignedAgentName!.trim().toLowerCase()
         )
       : undefined;
+    const resolvedCreatedAt =
+      resolveLeadCollectionDateRaw(summary) || summary.createdAt;
     return {
       id: summary.id,
       customerName: summary.customerName,
@@ -1503,7 +1515,7 @@ export default function App() {
       rawPhone: existingPhone,
       facebookLink: summary.facebookLink,
       normalizedFacebookLink: normalizeFacebookUrl(summary.facebookLink),
-      notes: '',
+      notes: summary.notes || '',
       collectorId:
         matchedCollector?.id ?? `collector-${summary.collectorName.toLowerCase()}`,
       collectorName: summary.collectorName,
@@ -1514,8 +1526,10 @@ export default function App() {
       status: summary.status,
       followUpAt: null,
       lastCallNotes: '',
-      createdAt: summary.createdAt,
-      updatedAt: summary.createdAt,
+      createdAt: resolvedCreatedAt,
+      updatedAt: summary.updatedAt || resolvedCreatedAt,
+      ...(summary.collectedDate ? { collectedDate: summary.collectedDate } : {}),
+      fromHistoricalSheet: summary.fromHistoricalSheet ?? true,
     };
   };
 
@@ -1610,6 +1624,7 @@ export default function App() {
     rawPhone: string;
     facebookLink: string;
     notes: string;
+    allowRepeatSeller?: boolean;
   }): Promise<{
     ok: boolean;
     error?: string;
@@ -1622,40 +1637,22 @@ export default function App() {
       return { ok: false, error: 'Invalid Bangladeshi phone number.' };
     }
 
+    const allowRepeatSeller = Boolean(input.allowRepeatSeller);
+    const finalNotes = allowRepeatSeller
+      ? appendRepeatSellerNote(input.notes)
+      : input.notes.trim();
+
     const currentLeads = mergeRemoteLeads(
       leadsRef.current,
       storage.getLeads(),
       storage.getDeletedLeadIds()
     );
-    const localDup = findDuplicateLead(currentLeads, normalizedPhone, input.facebookLink);
+    const localDup = findDuplicateLead(currentLeads, normalizedPhone, input.facebookLink, {
+      allowRepeatSellerPhone: allowRepeatSeller,
+    });
     if (localDup) {
-      handleRecordDuplicateAttempt({
-        collectorId: currentUser.id,
-        collectorName: currentUser.name,
-        attemptedName: input.customerName,
-        attemptedPhone: normalizedPhone,
-        attemptedFacebook: input.facebookLink,
-        matchedBy: localDup.matchedBy,
-        existingCollectorName: localDup.lead.collectorName,
-        existingDate: localDup.lead.createdAt,
-      });
-      const agentLabel = localDup.lead.assignedAgentName ?? 'Unassigned';
-      return {
-        ok: false,
-        error: `Duplicate Found: ${localDup.lead.customerName} · Agent: ${agentLabel} · Status: ${localDup.lead.status} · Collector: ${localDup.lead.collectorName} (${formatShortDate(
-          localDup.lead.createdAt
-        )})`,
-        duplicate: localDup,
-      };
-    }
-
-    // Fast (<100ms) indexed duplicate check against Supabase PostgreSQL
-    const dbDup = await checkLeadDuplicateInSupabase(
-      normalizedPhone,
-      input.facebookLink.trim()
-    );
-    if (dbDup.ok && dbDup.isDuplicate && dbDup.existingLead) {
-      const matchedBy = dbDup.matchedBy ?? 'phone';
+      const resolvedExistingDate =
+        resolveLeadCollectionDateRaw(localDup.lead) || localDup.lead.createdAt;
       handleRecordDuplicateAttempt(
         {
           collectorId: currentUser.id,
@@ -1663,28 +1660,69 @@ export default function App() {
           attemptedName: input.customerName,
           attemptedPhone: normalizedPhone,
           attemptedFacebook: input.facebookLink,
-          matchedBy,
-          existingCollectorName: dbDup.existingLead.collectorName,
-          existingDate: dbDup.existingLead.createdAt,
+          matchedBy: localDup.matchedBy,
+          existingCollectorName: localDup.lead.collectorName,
+          existingDate: resolvedExistingDate,
         },
-        dbDup.existingLead.id
+        localDup.lead.id
       );
-      const agentLabel = dbDup.existingLead.assignedAgentName ?? 'Unassigned';
+      const agentLabel = localDup.lead.assignedAgentName ?? 'Unassigned';
       return {
         ok: false,
-        error: `Duplicate Found: ${dbDup.existingLead.customerName} · Agent: ${agentLabel} · Status: ${dbDup.existingLead.status} · Collector: ${dbDup.existingLead.collectorName} (${formatShortDate(
-          dbDup.existingLead.createdAt
+        error: `Duplicate Found: ${localDup.lead.customerName} · Agent: ${agentLabel} · Status: ${localDup.lead.status} · Collector: ${localDup.lead.collectorName} (${formatLeadAddedOnLabel(
+          localDup.lead
         )})`,
-        duplicate: { lead: dbDup.existingLead, matchedBy },
+        duplicate: localDup,
       };
+    }
+
+    // Fast (<100ms) indexed duplicate check against Supabase PostgreSQL
+    // In Repeat Seller mode, skip phone duplicate check while still protecting unique Facebook links.
+    if (!allowRepeatSeller || Boolean(input.facebookLink.trim())) {
+      const dbDup = await checkLeadDuplicateInSupabase(
+        allowRepeatSeller ? '' : normalizedPhone,
+        input.facebookLink.trim()
+      );
+      if (
+        dbDup.ok &&
+        dbDup.isDuplicate &&
+        dbDup.existingLead &&
+        (!allowRepeatSeller || dbDup.matchedBy === 'facebook')
+      ) {
+        const matchedBy = dbDup.matchedBy ?? 'phone';
+        const resolvedExistingDate =
+          resolveLeadCollectionDateRaw(dbDup.existingLead) ||
+          dbDup.existingLead.createdAt;
+        handleRecordDuplicateAttempt(
+          {
+            collectorId: currentUser.id,
+            collectorName: currentUser.name,
+            attemptedName: input.customerName,
+            attemptedPhone: normalizedPhone,
+            attemptedFacebook: input.facebookLink,
+            matchedBy,
+            existingCollectorName: dbDup.existingLead.collectorName,
+            existingDate: resolvedExistingDate,
+          },
+          dbDup.existingLead.id
+        );
+        const agentLabel = dbDup.existingLead.assignedAgentName ?? 'Unassigned';
+        return {
+          ok: false,
+          error: `Duplicate Found: ${dbDup.existingLead.customerName} · Agent: ${agentLabel} · Status: ${dbDup.existingLead.status} · Collector: ${dbDup.existingLead.collectorName} (${formatLeadAddedOnLabel(
+            dbDup.existingLead
+          )})`,
+          duplicate: { lead: dbDup.existingLead, matchedBy },
+        };
+      }
     }
 
     // On-demand lightweight live check against Google Sheets Master_Data without loading historical rows
     const webhookUrl = settings.googleSheetsWebhookUrl.trim();
-    if (webhookUrl) {
+    if (webhookUrl && (!allowRepeatSeller || Boolean(input.facebookLink.trim()))) {
       const sheetDup = await checkLeadDuplicateInSheets(
         webhookUrl,
-        normalizedPhone,
+        allowRepeatSeller ? '' : normalizedPhone,
         input.facebookLink.trim(),
         { timeoutMs: 15000 }
       );
@@ -1700,12 +1738,18 @@ export default function App() {
           error: `Live Google Sheets duplicate check failed: ${errMsg} Lead was NOT saved so duplicates are never missed.`,
         };
       }
-      if (sheetDup.isDuplicate && sheetDup.existingLead) {
+      if (
+        sheetDup.isDuplicate &&
+        sheetDup.existingLead &&
+        (!allowRepeatSeller || sheetDup.matchedBy === 'facebook')
+      ) {
         const existingLead = buildLeadFromSheetSummary(
           normalizedPhone,
           sheetDup.existingLead
         );
         const matchedBy = sheetDup.matchedBy ?? 'phone';
+        const resolvedExistingDate =
+          resolveLeadCollectionDateRaw(existingLead) || existingLead.createdAt;
         handleRecordDuplicateAttempt(
           {
             collectorId: currentUser.id,
@@ -1715,15 +1759,15 @@ export default function App() {
             attemptedFacebook: input.facebookLink,
             matchedBy,
             existingCollectorName: existingLead.collectorName,
-            existingDate: existingLead.createdAt,
+            existingDate: resolvedExistingDate,
           },
           existingLead.id
         );
         const agentLabel = existingLead.assignedAgentName ?? 'Unassigned';
         return {
           ok: false,
-          error: `Duplicate Found in Google Sheets: ${existingLead.customerName} · Agent: ${agentLabel} · Status: ${existingLead.status} · Collector: ${existingLead.collectorName} (${formatShortDate(
-            existingLead.createdAt
+          error: `Duplicate Found in Google Sheets: ${existingLead.customerName} · Agent: ${agentLabel} · Status: ${existingLead.status} · Collector: ${existingLead.collectorName} (${formatLeadAddedOnLabel(
+            existingLead
           )})`,
           duplicate: { lead: existingLead, matchedBy },
         };
@@ -1741,7 +1785,7 @@ export default function App() {
       rawPhone: normalizedPhone,
       facebookLink: input.facebookLink,
       normalizedFacebookLink: normalizeFacebookUrl(input.facebookLink),
-      notes: input.notes,
+      notes: finalNotes,
       collectorId: currentUser.id,
       collectorName: currentUser.name,
       status: 'Pending' as const,
@@ -1779,6 +1823,9 @@ export default function App() {
     });
     if (!dbCreateRes.ok && dbCreateRes.isDuplicate && dbCreateRes.existingLead) {
       const matchedBy = dbCreateRes.matchedBy ?? 'phone';
+      const resolvedExistingDate =
+        resolveLeadCollectionDateRaw(dbCreateRes.existingLead) ||
+        dbCreateRes.existingLead.createdAt;
       handleRecordDuplicateAttempt(
         {
           collectorId: currentUser.id,
@@ -1788,15 +1835,15 @@ export default function App() {
           attemptedFacebook: input.facebookLink,
           matchedBy,
           existingCollectorName: dbCreateRes.existingLead.collectorName,
-          existingDate: dbCreateRes.existingLead.createdAt,
+          existingDate: resolvedExistingDate,
         },
         dbCreateRes.existingLead.id
       );
       const agentLabel = dbCreateRes.existingLead.assignedAgentName ?? 'Unassigned';
       return {
         ok: false,
-        error: `Duplicate Found: ${dbCreateRes.existingLead.customerName} · Agent: ${agentLabel} · Status: ${dbCreateRes.existingLead.status} · Collector: ${dbCreateRes.existingLead.collectorName} (${formatShortDate(
-          dbCreateRes.existingLead.createdAt
+        error: `Duplicate Found: ${dbCreateRes.existingLead.customerName} · Agent: ${agentLabel} · Status: ${dbCreateRes.existingLead.status} · Collector: ${dbCreateRes.existingLead.collectorName} (${formatLeadAddedOnLabel(
+          dbCreateRes.existingLead
         )})`,
         duplicate: { lead: dbCreateRes.existingLead, matchedBy },
       };
@@ -1822,14 +1869,14 @@ export default function App() {
     appendAudit(
       currentUser,
       'LEAD_CREATED',
-      `Added lead ${created.customerName} (${created.phone}) -> ${
+      `Added ${allowRepeatSeller ? 'repeat-seller new vehicle ' : ''}lead ${created.customerName} (${created.phone}) -> ${
         created.assignedAgentName ? `Auto-assigned to ${created.assignedAgentName}` : 'Unassigned'
       }`
     );
 
     addToast(
       'success',
-      'Lead Added Successfully',
+      allowRepeatSeller ? 'New Vehicle Added (Repeat Seller)' : 'Lead Added Successfully',
       created.assignedAgentName
         ? `Assigned to ${created.assignedAgentName} via Round-Robin.`
         : 'Saved to unassigned lead queue.'
@@ -1863,16 +1910,20 @@ export default function App() {
       const dup = findDuplicateLead(workingLeads, r.rawPhone, r.facebookLink);
       if (dup) {
         skippedCount++;
-        handleRecordDuplicateAttempt({
-          collectorId: currentUser.id,
-          collectorName: currentUser.name,
-          attemptedName: r.customerName,
-          attemptedPhone: r.rawPhone,
-          attemptedFacebook: r.facebookLink,
-          matchedBy: dup.matchedBy,
-          existingCollectorName: dup.lead.collectorName,
-          existingDate: dup.lead.createdAt,
-        });
+        handleRecordDuplicateAttempt(
+          {
+            collectorId: currentUser.id,
+            collectorName: currentUser.name,
+            attemptedName: r.customerName,
+            attemptedPhone: r.rawPhone,
+            attemptedFacebook: r.facebookLink,
+            matchedBy: dup.matchedBy,
+            existingCollectorName: dup.lead.collectorName,
+            existingDate:
+              resolveLeadCollectionDateRaw(dup.lead) || dup.lead.createdAt,
+          },
+          dup.lead.id
+        );
         continue;
       }
       localAcceptedRows.push(r);
@@ -1921,7 +1972,8 @@ export default function App() {
             attemptedFacebook: row.facebookLink,
             matchedBy: matchedByPhone ? 'phone' : 'facebook',
             existingCollectorName: existingLead.collectorName,
-            existingDate: existingLead.createdAt,
+            existingDate:
+              resolveLeadCollectionDateRaw(existingLead) || existingLead.createdAt,
           },
           existingLead.id
         );
@@ -1957,16 +2009,21 @@ export default function App() {
             }
           } else if (checkRes.isDuplicate && checkRes.existingLead) {
             skippedCount++;
-            handleRecordDuplicateAttempt({
-              collectorId: currentUser.id,
-              collectorName: currentUser.name,
-              attemptedName: row.customerName,
-              attemptedPhone: row.rawPhone,
-              attemptedFacebook: row.facebookLink,
-              matchedBy: checkRes.matchedBy ?? 'phone',
-              existingCollectorName: checkRes.existingLead.collectorName,
-              existingDate: checkRes.existingLead.createdAt,
-            });
+            handleRecordDuplicateAttempt(
+              {
+                collectorId: currentUser.id,
+                collectorName: currentUser.name,
+                attemptedName: row.customerName,
+                attemptedPhone: row.rawPhone,
+                attemptedFacebook: row.facebookLink,
+                matchedBy: checkRes.matchedBy ?? 'phone',
+                existingCollectorName: checkRes.existingLead.collectorName,
+                existingDate:
+                  resolveLeadCollectionDateRaw(checkRes.existingLead) ||
+                  checkRes.existingLead.createdAt,
+              },
+              checkRes.existingLead.id
+            );
           } else {
             acceptedRows.push(row);
           }
@@ -2345,6 +2402,7 @@ export default function App() {
       );
       const existing = basePaid.find((c) => {
         if (c.leadId === lead.id || c.id === `PC-${lead.id}`) return true;
+        if (c.leadId && c.leadId !== lead.id) return false;
         const cCore = extractPhoneCoreKey(c.phone);
         return Boolean(leadCore && cCore && cCore === leadCore);
       });
@@ -3145,11 +3203,16 @@ export default function App() {
       return { ok: false, error: 'Invalid Bangladeshi phone number.' };
     }
 
+    const samePhoneRepeatSeller =
+      extractPhoneCoreKey(target.phone || target.rawPhone) ===
+        extractPhoneCoreKey(normalizedPhone) &&
+      (hasRepeatSellerTag(updates.notes) || hasRepeatSellerTag(target.notes));
+
     const localDup = findDuplicateLead(
       currentLeads,
       normalizedPhone,
       updates.facebookLink,
-      { excludeLeadId: target.id }
+      { excludeLeadId: target.id, allowRepeatSellerPhone: samePhoneRepeatSeller }
     );
     if (localDup) {
       return {
@@ -3160,18 +3223,25 @@ export default function App() {
       };
     }
 
-    const sbDup = await checkLeadDuplicateInSupabase(
-      normalizedPhone,
-      updates.facebookLink,
-      { excludeLeadId: target.id }
-    );
-    if (sbDup.ok && sbDup.isDuplicate && sbDup.existingLead) {
-      return {
-        ok: false,
-        error: `Duplicate ${
-          sbDup.matchedBy === 'facebook' ? 'Facebook Link' : 'Phone Number'
-        } already exists in database on ${sbDup.existingLead.customerName} (${sbDup.existingLead.phone}).`,
-      };
+    if (!samePhoneRepeatSeller || Boolean(updates.facebookLink.trim())) {
+      const sbDup = await checkLeadDuplicateInSupabase(
+        samePhoneRepeatSeller ? '' : normalizedPhone,
+        updates.facebookLink,
+        { excludeLeadId: target.id }
+      );
+      if (
+        sbDup.ok &&
+        sbDup.isDuplicate &&
+        sbDup.existingLead &&
+        (!samePhoneRepeatSeller || sbDup.matchedBy === 'facebook')
+      ) {
+        return {
+          ok: false,
+          error: `Duplicate ${
+            sbDup.matchedBy === 'facebook' ? 'Facebook Link' : 'Phone Number'
+          } already exists in database on ${sbDup.existingLead.customerName} (${sbDup.existingLead.phone}).`,
+        };
+      }
     }
 
     const updatedLead = updateLeadDetails(target, {
@@ -3213,6 +3283,7 @@ export default function App() {
     const targetCore = extractPhoneCoreKey(target.phone || target.rawPhone);
     const matchingPaid = basePaid.find((c) => {
       if (c.leadId === target.id || c.id === `PC-${target.id}`) return true;
+      if (c.leadId && c.leadId !== target.id) return false;
       const cCore = extractPhoneCoreKey(c.phone);
       return Boolean(targetCore && cCore && cCore === targetCore);
     });

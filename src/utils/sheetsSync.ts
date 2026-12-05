@@ -12,15 +12,18 @@ import {
 } from '../types';
 import {
   addDaysToYmd,
+  coerceLeadDateCandidate,
   computeDaysRemaining,
   deduplicateSameDayCallLogs,
   extractPhoneCoreKey,
   getLocalDateString,
+  LeadDateCandidateRecord,
   normalizeBdPhone,
   normalizeFacebookUrl,
   normalizePostUrl,
   normalizeVehicleType,
   parseDateToYmd,
+  resolveLeadCollectionDateRaw,
   sanitizePaidPackageName,
   toYmdString,
 } from './leadLogic';
@@ -338,6 +341,10 @@ export interface LeadDuplicateCheckResult {
     assignedAgentName: string | null;
     status: CallStatus;
     createdAt: string;
+    collectedDate?: string;
+    updatedAt?: string;
+    notes?: string;
+    fromHistoricalSheet?: boolean;
   };
   error?: string;
 }
@@ -431,10 +438,24 @@ function buildExistingLeadSummary(rawLead: Record<string, unknown>): NonNullable
 
   const rawPhone = safePhoneString(rawLead.phone ?? rawLead.rawPhone);
   const phone = normalizeBdPhone(rawPhone) || rawPhone;
-  const createdAt = toValidTimestamp(
-    rawLead.createdAt ?? rawLead.collectedDate ?? rawLead.date ?? rawLead.updatedAt,
-    HISTORICAL_FALLBACK_ISO
+  const resolvedDate = resolveLeadCollectionDateRaw(
+    rawLead as LeadDateCandidateRecord
   );
+  const createdAt = resolvedDate || HISTORICAL_FALLBACK_ISO;
+  const collectedDate =
+    parseDateToYmd(
+      coerceLeadDateCandidate(
+        rawLead.collectedDate ?? rawLead.collected_date ?? rawLead.date ?? resolvedDate
+      )
+    ) ?? undefined;
+  const updatedAt =
+    coerceLeadDateCandidate(rawLead.updatedAt ?? rawLead.updated_at) ?? undefined;
+  const notesRaw =
+    typeof rawLead.lastCallNotes === 'string' && rawLead.lastCallNotes.trim()
+      ? rawLead.lastCallNotes.trim()
+      : typeof rawLead.notes === 'string' && rawLead.notes.trim()
+      ? rawLead.notes.trim()
+      : '';
 
   return {
     id: typeof rawLead.id === 'string' && rawLead.id.trim() ? rawLead.id.trim() : 'SHEET-DUP',
@@ -453,6 +474,10 @@ function buildExistingLeadSummary(rawLead: Record<string, unknown>): NonNullable
     assignedAgentName,
     status: normalizeStatus(rawLead.status),
     createdAt,
+    ...(collectedDate ? { collectedDate } : {}),
+    ...(updatedAt ? { updatedAt } : {}),
+    ...(notesRaw ? { notes: notesRaw } : {}),
+    fromHistoricalSheet: true,
   };
 }
 

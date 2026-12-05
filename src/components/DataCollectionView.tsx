@@ -6,12 +6,15 @@ import {
   ExternalLink,
   FileUp,
   Loader2,
+  Lock,
   MessageCircle,
   Pencil,
   PlusCircle,
   Search,
   ShieldAlert,
+  Sparkles,
   Trash2,
+  Unlock,
   Upload,
   X,
 } from 'lucide-react';
@@ -25,20 +28,28 @@ import {
   VEHICLE_TYPES,
 } from '../types';
 import {
+  REPEAT_SELLER_TAG,
+  appendRepeatSellerNote,
   convertBengaliDigitsToEnglish,
   detectDeviceClockAhead,
+  extractPhoneCoreKey,
   filterCollectorTodayLeads,
   filterTodayDuplicateAttempts,
   findDuplicateLead,
   formatBdPhoneDisplay,
   formatDateTime,
+  formatLeadAddedOnLabel,
   formatShortDate,
   getAuthoritativeDhakaTodayYmd,
   getEstimatedServerNow,
+  hasRepeatSellerTag,
+  isRepeatSellerOverrideActive,
   LeadEditInput,
   normalizePhoneNumber,
   openWhatsAppChat,
   parseCsvLeads,
+  removeRepeatSellerNoteTag,
+  resolveLeadCollectionDateRaw,
 } from '../utils/leadLogic';
 import {
   handleBengaliPhoneChange,
@@ -63,6 +74,7 @@ interface DataCollectionViewProps {
     rawPhone: string;
     facebookLink: string;
     notes: string;
+    allowRepeatSeller?: boolean;
   }) => Promise<{
     ok: boolean;
     error?: string;
@@ -106,6 +118,7 @@ export function DataCollectionView({
     matchedBy: 'phone' | 'facebook';
     lead: Lead;
   } | null>(null);
+  const [repeatSellerApprovedPhone, setRepeatSellerApprovedPhone] = useState<string | null>(null);
   const [phoneCheck, setPhoneCheck] = useState<{
     status: 'idle' | 'checking' | 'available' | 'duplicate' | 'error';
     phone: string;
@@ -115,6 +128,7 @@ export function DataCollectionView({
   const inFlightPhoneRef = useRef('');
   const recordedDupPhoneRef = useRef('');
   const submitBtnRef = useRef<HTMLButtonElement>(null);
+  const notesInputRef = useRef<HTMLInputElement>(null);
 
   // Bulk CSV state
   const [csvFileName, setCsvFileName] = useState('');
@@ -153,13 +167,21 @@ export function DataCollectionView({
   }, [editingLead, deletingLead, savingEdit, deletingBusy]);
 
   const editNormalizedPhone = useMemo(() => normalizePhoneNumber(editPhone), [editPhone]);
+  const editAllowRepeatSellerPhone = useMemo(() => {
+    if (!editingLead || !editNormalizedPhone) return false;
+    const sameCore =
+      extractPhoneCoreKey(editingLead.phone || editingLead.rawPhone) ===
+      extractPhoneCoreKey(editNormalizedPhone);
+    return sameCore && (hasRepeatSellerTag(editNotes) || hasRepeatSellerTag(editingLead.notes));
+  }, [editingLead, editNormalizedPhone, editNotes]);
   const editLiveDuplicate = useMemo(() => {
     if (!editingLead) return null;
     if (!editPhone.trim() && !editFacebookLink.trim()) return null;
     return findDuplicateLead(allLeads, editPhone, editFacebookLink, {
       excludeLeadId: editingLead.id,
+      allowRepeatSellerPhone: editAllowRepeatSellerPhone,
     });
-  }, [allLeads, editingLead, editPhone, editFacebookLink]);
+  }, [allLeads, editingLead, editPhone, editFacebookLink, editAllowRepeatSellerPhone]);
 
   const openEditModal = (lead: Lead) => {
     if (!canEdit) return;
@@ -192,6 +214,7 @@ export function DataCollectionView({
 
     const dup = findDuplicateLead(allLeads, normalized, editFacebookLink, {
       excludeLeadId: editingLead.id,
+      allowRepeatSellerPhone: editAllowRepeatSellerPhone,
     });
     if (dup) {
       setEditError(
@@ -243,11 +266,47 @@ export function DataCollectionView({
 
   // Real-time normalization & duplicate detection
   const normalizedPhone = useMemo(() => normalizePhoneNumber(rawPhone), [rawPhone]);
-  const liveDuplicate = useMemo(() => {
+  const repeatSellerUnlocked = useMemo(
+    () => isRepeatSellerOverrideActive(repeatSellerApprovedPhone, rawPhone),
+    [repeatSellerApprovedPhone, rawPhone]
+  );
+  const rawPhoneOrFbDuplicate = useMemo(() => {
     if (!rawPhone.trim() && !facebookLink.trim()) return null;
     return findDuplicateLead(allLeads, rawPhone, facebookLink);
   }, [allLeads, rawPhone, facebookLink]);
-  const activeDuplicate = liveDuplicate ?? sheetDuplicate;
+  const liveDuplicate = useMemo(() => {
+    if (!rawPhone.trim() && !facebookLink.trim()) return null;
+    return findDuplicateLead(allLeads, rawPhone, facebookLink, {
+      allowRepeatSellerPhone: repeatSellerUnlocked,
+    });
+  }, [allLeads, rawPhone, facebookLink, repeatSellerUnlocked]);
+  const activeDuplicate =
+    liveDuplicate ??
+    (repeatSellerUnlocked && sheetDuplicate?.matchedBy === 'phone' ? null : sheetDuplicate);
+  const repeatSellerPreviousLead = useMemo(() => {
+    if (!repeatSellerUnlocked) return null;
+    if (rawPhoneOrFbDuplicate?.matchedBy === 'phone') return rawPhoneOrFbDuplicate.lead;
+    if (sheetDuplicate?.matchedBy === 'phone') return sheetDuplicate.lead;
+    return null;
+  }, [repeatSellerUnlocked, rawPhoneOrFbDuplicate, sheetDuplicate]);
+
+  const handleAllowRepeatSeller = () => {
+    const targetPhone = normalizePhoneNumber(rawPhone);
+    if (!targetPhone) return;
+    setRepeatSellerApprovedPhone(targetPhone);
+    setNotes((prev) => appendRepeatSellerNote(prev));
+    setDuplicateModal(null);
+    setFormError('');
+    requestAnimationFrame(() => {
+      notesInputRef.current?.focus();
+    });
+  };
+
+  const handleCancelRepeatSeller = () => {
+    setRepeatSellerApprovedPhone(null);
+    setNotes((prev) => removeRepeatSellerNoteTag(prev));
+    setFormError('');
+  };
 
   const clockStatus = useMemo(
     () => detectDeviceClockAhead(new Date(), getEstimatedServerNow()),
@@ -301,7 +360,7 @@ export function DataCollectionView({
         attemptedFacebook: facebookLink.trim(),
         matchedBy: dup.matchedBy,
         existingCollectorName: dup.lead.collectorName,
-        existingDate: dup.lead.createdAt,
+        existingDate: resolveLeadCollectionDateRaw(dup.lead) || dup.lead.createdAt,
       });
     }
     setDuplicateModal({
@@ -313,7 +372,7 @@ export function DataCollectionView({
         dup.lead.assignedAgentName ?? 'Unassigned'
       } · Status: ${dup.lead.status} · Collector: ${
         dup.lead.collectorName
-      } (${formatShortDate(dup.lead.createdAt)})`
+      } (${formatLeadAddedOnLabel(dup.lead)})`
     );
   };
 
@@ -328,6 +387,10 @@ export function DataCollectionView({
             'Enter a valid Bangladeshi phone number (e.g. 01712345678) before checking.',
         });
       }
+      return;
+    }
+
+    if (repeatSellerUnlocked) {
       return;
     }
 
@@ -446,7 +509,9 @@ export function DataCollectionView({
         attemptedFacebook: facebookLink.trim(),
         matchedBy: activeDuplicate.matchedBy,
         existingCollectorName: activeDuplicate.lead.collectorName,
-        existingDate: activeDuplicate.lead.createdAt,
+        existingDate:
+          resolveLeadCollectionDateRaw(activeDuplicate.lead) ||
+          activeDuplicate.lead.createdAt,
       });
       setDuplicateModal({
         matchedBy: activeDuplicate.matchedBy,
@@ -457,10 +522,14 @@ export function DataCollectionView({
           activeDuplicate.lead.assignedAgentName ?? 'Unassigned'
         } · Status: ${activeDuplicate.lead.status} · Collector: ${
           activeDuplicate.lead.collectorName
-        } (${formatShortDate(activeDuplicate.lead.createdAt)})`
+        } (${formatLeadAddedOnLabel(activeDuplicate.lead)})`
       );
       return;
     }
+
+    const effectiveNotes = repeatSellerUnlocked
+      ? appendRepeatSellerNote(notes)
+      : notes.trim();
 
     setSubmitting(true);
     try {
@@ -468,7 +537,8 @@ export function DataCollectionView({
         customerName: customerName.trim(),
         rawPhone: normalizedPhone,
         facebookLink: facebookLink.trim(),
-        notes: notes.trim(),
+        notes: effectiveNotes,
+        allowRepeatSeller: repeatSellerUnlocked,
       });
 
       if (!res.ok) {
@@ -488,6 +558,7 @@ export function DataCollectionView({
       recordedDupPhoneRef.current = '';
       setPhoneCheck({ status: 'idle', phone: '' });
       setSheetDuplicate(null);
+      setRepeatSellerApprovedPhone(null);
       setCustomerName('Car');
       setRawPhone('');
       setFacebookLink('');
@@ -673,20 +744,90 @@ export function DataCollectionView({
             <div
               role="alert"
               data-testid="duplicate-warning-banner"
-              className="mt-4 flex items-start gap-3 rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-300 dark:border-amber-500/40 px-4 py-3 text-amber-900 dark:text-amber-200"
+              className="mt-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-300 dark:border-amber-500/40 px-4 py-3 text-amber-900 dark:text-amber-200"
             >
-              <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-              <div className="text-sm space-y-1">
-                <p className="font-semibold">
-                  Duplicate Found ({activeDuplicate.matchedBy === 'phone' ? 'Phone Number' : 'Facebook Link'}): Submission Blocked
-                </p>
-                <p className="text-xs text-amber-800/90 dark:text-amber-200/90">
-                  Customer: <strong>{activeDuplicate.lead.customerName}</strong> · Assigned Agent:{' '}
-                  <strong>{activeDuplicate.lead.assignedAgentName ?? 'Unassigned'}</strong> · Status:{' '}
-                  <strong>{activeDuplicate.lead.status}</strong> · Collector:{' '}
-                  <strong>{activeDuplicate.lead.collectorName}</strong> ({formatShortDate(activeDuplicate.lead.createdAt)})
-                </p>
+              <div className="flex items-start gap-3 min-w-0">
+                <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                <div className="text-sm space-y-1 min-w-0">
+                  <p className="font-semibold">
+                    Duplicate Found ({activeDuplicate.matchedBy === 'phone' ? 'Phone Number' : 'Facebook Link'}): Submission Blocked
+                  </p>
+                  <p className="text-xs text-amber-800/90 dark:text-amber-200/90">
+                    Vehicle/Customer: <strong>{activeDuplicate.lead.customerName}</strong> · Assigned Agent:{' '}
+                    <strong>{activeDuplicate.lead.assignedAgentName ?? 'Unassigned'}</strong> · Status:{' '}
+                    <strong>{activeDuplicate.lead.status}</strong> · Collector:{' '}
+                    <strong>{activeDuplicate.lead.collectorName}</strong> · Added On:{' '}
+                    <strong data-testid="duplicate-banner-added-on">
+                      {formatLeadAddedOnLabel(activeDuplicate.lead)}
+                    </strong>
+                  </p>
+                  {(activeDuplicate.lead.lastCallNotes || activeDuplicate.lead.notes) && (
+                    <p
+                      data-testid="duplicate-previous-notes"
+                      className="text-xs text-amber-900/90 dark:text-amber-100/90 bg-amber-100/80 dark:bg-amber-500/15 rounded-md px-2.5 py-1 inline-block max-w-full break-words"
+                    >
+                      Previous Notes:{' '}
+                      <strong>{activeDuplicate.lead.lastCallNotes || activeDuplicate.lead.notes}</strong>
+                    </p>
+                  )}
+                  {repeatSellerUnlocked && activeDuplicate.matchedBy === 'facebook' && (
+                    <p className="text-xs font-medium text-rose-700 dark:text-rose-300">
+                      Phone repeat-seller override is active, but this Facebook link already belongs to another listing. Clear or paste the new vehicle&apos;s post URL.
+                    </p>
+                  )}
+                </div>
               </div>
+
+              {activeDuplicate.matchedBy === 'phone' && normalizedPhone && (
+                <div className="flex items-center shrink-0 sm:pl-2">
+                  <button
+                    type="button"
+                    data-testid="allow-repeat-seller-btn"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={handleAllowRepeatSeller}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-emerald-600/40 dark:border-emerald-400/40 bg-white dark:bg-slate-900 hover:bg-emerald-50 dark:hover:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-xs font-semibold shadow-2xs transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50"
+                  >
+                    <Unlock className="w-3.5 h-3.5 shrink-0" />
+                    <span>+ Allow as New Vehicle (Repeat Seller)</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {repeatSellerUnlocked && !activeDuplicate && (
+            <div
+              role="status"
+              data-testid="repeat-seller-active-banner"
+              className="mt-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-300 dark:border-emerald-500/40 px-4 py-3 text-emerald-950 dark:text-emerald-100"
+            >
+              <div className="flex items-start gap-3 min-w-0">
+                <Sparkles className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                <div className="text-xs space-y-1 min-w-0">
+                  <p className="text-sm font-semibold text-emerald-900 dark:text-emerald-200">
+                    Repeat Seller Override Active — New Vehicle Listing Unlocked
+                  </p>
+                  <p className="text-emerald-800/90 dark:text-emerald-200/90">
+                    Select the new <strong>Vehicle Type</strong>, add the new Facebook post link (if available), and mention the new car/bike model in <strong>Optional Notes</strong> so agents see it&apos;s a separate vehicle.
+                  </p>
+                  {repeatSellerPreviousLead && (
+                    <p className="text-[11px] text-emerald-800/80 dark:text-emerald-300/80">
+                      Previous listing: <strong>{repeatSellerPreviousLead.customerName}</strong> ·{' '}
+                      {repeatSellerPreviousLead.assignedAgentName ?? 'Unassigned'} ·{' '}
+                      {repeatSellerPreviousLead.status} ({formatLeadAddedOnLabel(repeatSellerPreviousLead)})
+                    </p>
+                  )}
+                </div>
+              </div>
+              <button
+                type="button"
+                data-testid="cancel-repeat-seller-btn"
+                onClick={handleCancelRepeatSeller}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Lock className="w-3.5 h-3.5" />
+                <span>Cancel Override</span>
+              </button>
             </div>
           )}
 
@@ -696,7 +837,7 @@ export function DataCollectionView({
                 htmlFor="lead-name"
                 className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5"
               >
-                Vehicle Type *
+                Vehicle Type *{repeatSellerUnlocked ? ' (Select new vehicle)' : ''}
               </label>
               <select
                 id="lead-name"
@@ -707,7 +848,11 @@ export function DataCollectionView({
                   setCustomerName(e.target.value);
                   setFormError('');
                 }}
-                className="w-full px-3.5 py-2.5 text-sm rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-500 cursor-pointer"
+                className={`w-full px-3.5 py-2.5 text-sm rounded-lg bg-slate-50 dark:bg-slate-950 border text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-500 cursor-pointer ${
+                  repeatSellerUnlocked
+                    ? 'border-emerald-400 dark:border-emerald-500/60 ring-1 ring-emerald-500/20'
+                    : 'border-slate-300 dark:border-slate-800'
+                }`}
               >
                 {VEHICLE_TYPES.map((vehicle) => (
                   <option key={vehicle} value={vehicle}>
@@ -749,6 +894,8 @@ export function DataCollectionView({
                     inFlightPhoneRef.current = '';
                     recordedDupPhoneRef.current = '';
                     setSheetDuplicate(null);
+                    setRepeatSellerApprovedPhone(null);
+                    setNotes((prev) => removeRepeatSellerNoteTag(prev));
                     setPhoneCheck({ status: 'idle', phone: '' });
                     setFormError('');
                   }}
@@ -759,6 +906,8 @@ export function DataCollectionView({
                       inFlightPhoneRef.current = '';
                       recordedDupPhoneRef.current = '';
                       setSheetDuplicate(null);
+                      setRepeatSellerApprovedPhone(null);
+                      setNotes((prev) => removeRepeatSellerNoteTag(prev));
                       setPhoneCheck({ status: 'idle', phone: '' });
                       setFormError('');
                     }
@@ -822,7 +971,7 @@ export function DataCollectionView({
                 </p>
               )}
 
-              {phoneCheck.status === 'duplicate' && activeDuplicate && (
+              {phoneCheck.status === 'duplicate' && activeDuplicate && !repeatSellerUnlocked && (
                 <p
                   data-testid="phone-check-duplicate"
                   className="mt-1.5 flex items-start gap-1.5 text-xs font-semibold text-amber-700 dark:text-amber-400"
@@ -833,6 +982,18 @@ export function DataCollectionView({
                   </span>
                 </p>
               )}
+
+              {repeatSellerUnlocked && (
+                <p
+                  data-testid="phone-check-repeat-seller"
+                  className="mt-1.5 flex items-start gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400"
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                  <span>
+                    Repeat Seller override active — ready to submit new vehicle for this phone.
+                  </span>
+                </p>
+              )}
             </div>
 
             <div>
@@ -840,12 +1001,16 @@ export function DataCollectionView({
                 htmlFor="lead-facebook"
                 className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5"
               >
-                Facebook Profile / Page Link
+                Facebook Profile / Page Link{repeatSellerUnlocked ? ' (New vehicle post URL)' : ''}
               </label>
               <input
                 id="lead-facebook"
                 type="url"
-                placeholder="https://facebook.com/username"
+                placeholder={
+                  repeatSellerUnlocked
+                    ? 'Paste the new vehicle post link (if available)...'
+                    : 'https://facebook.com/username'
+                }
                 value={facebookLink}
                 onChange={(e) => {
                   setFacebookLink(e.target.value);
@@ -854,7 +1019,11 @@ export function DataCollectionView({
                   );
                   setFormError('');
                 }}
-                className="w-full px-3.5 py-2.5 text-sm rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-500"
+                className={`w-full px-3.5 py-2.5 text-sm rounded-lg bg-slate-50 dark:bg-slate-950 border text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-500 ${
+                  repeatSellerUnlocked
+                    ? 'border-emerald-400 dark:border-emerald-500/60'
+                    : 'border-slate-300 dark:border-slate-800'
+                }`}
               />
             </div>
 
@@ -863,16 +1032,30 @@ export function DataCollectionView({
                 htmlFor="lead-notes"
                 className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5"
               >
-                Optional Notes
+                Optional Notes{repeatSellerUnlocked ? ' (Tagged for Repeat Seller)' : ''}
               </label>
               <input
+                ref={notesInputRef}
                 id="lead-notes"
                 type="text"
-                placeholder="Campaign source, product inquiry, or city..."
+                placeholder={
+                  repeatSellerUnlocked
+                    ? `${REPEAT_SELLER_TAG} Add car/bike model, year, or city...`
+                    : 'Campaign source, product inquiry, or city...'
+                }
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                className="w-full px-3.5 py-2.5 text-sm rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-500"
+                className={`w-full px-3.5 py-2.5 text-sm rounded-lg bg-slate-50 dark:bg-slate-950 border text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-500 ${
+                  repeatSellerUnlocked
+                    ? 'border-emerald-400 dark:border-emerald-500/60 ring-1 ring-emerald-500/20'
+                    : 'border-slate-300 dark:border-slate-800'
+                }`}
               />
+              {repeatSellerUnlocked && (
+                <p className="mt-1 text-[11px] text-emerald-700 dark:text-emerald-400">
+                  Tip: Add the new vehicle model/details after <span className="font-mono">{REPEAT_SELLER_TAG}</span> so agents recognize it immediately.
+                </p>
+              )}
             </div>
 
             {formError && !activeDuplicate && (
@@ -902,6 +1085,8 @@ export function DataCollectionView({
                     ? 'Checking Google Sheets...'
                     : activeDuplicate
                     ? 'Submission Blocked (Duplicate)'
+                    : repeatSellerUnlocked
+                    ? 'Submit New Vehicle (Repeat Seller)'
                     : 'Submit Lead'}
                 </span>
               </button>
@@ -1077,8 +1262,15 @@ export function DataCollectionView({
                         className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors"
                       >
                         <td className="py-3 px-2.5">
-                          <div className="font-medium text-slate-900 dark:text-slate-100 whitespace-nowrap">
-                            {lead.customerName}
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="font-medium text-slate-900 dark:text-slate-100 whitespace-nowrap">
+                              {lead.customerName}
+                            </span>
+                            {hasRepeatSellerTag(lead.notes) && (
+                              <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 text-[10px] font-semibold whitespace-nowrap">
+                                Repeat Seller
+                              </span>
+                            )}
                           </div>
                           {lead.facebookLink && (
                             <a
@@ -1094,6 +1286,11 @@ export function DataCollectionView({
                               <span>Facebook Profile</span>
                               <ExternalLink className="w-3 h-3 shrink-0" />
                             </a>
+                          )}
+                          {lead.notes && (
+                            <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5 line-clamp-2 max-w-xs">
+                              {lead.notes}
+                            </p>
                           )}
                           {isAdmin && lead.collectorName && (
                             <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 whitespace-nowrap">
@@ -1173,9 +1370,16 @@ export function DataCollectionView({
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <p className="text-sm font-semibold text-slate-900 dark:text-white truncate">
-                          {lead.customerName}
-                        </p>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <p className="text-sm font-semibold text-slate-900 dark:text-white truncate">
+                            {lead.customerName}
+                          </p>
+                          {hasRepeatSellerTag(lead.notes) && (
+                            <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 text-[10px] font-semibold whitespace-nowrap">
+                              Repeat Seller
+                            </span>
+                          )}
+                        </div>
                         {lead.facebookLink && (
                           <a
                             href={
@@ -1307,7 +1511,10 @@ export function DataCollectionView({
                   </p>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
                     Originally added by <strong>{dup.existingCollectorName}</strong> on{' '}
-                    {formatShortDate(dup.existingDate)}
+                    {formatLeadAddedOnLabel({
+                      createdAt: dup.existingDate,
+                      collectorName: dup.existingCollectorName,
+                    })}
                   </p>
                   <p className="text-[11px] text-slate-400 tabular-nums">
                     Blocked {formatDateTime(dup.timestamp)}
@@ -1388,13 +1595,35 @@ export function DataCollectionView({
                 </div>
                 <div className="flex justify-between gap-2">
                   <span className="text-slate-500 dark:text-slate-400">Added On</span>
-                  <span className="font-mono text-slate-900 dark:text-slate-100">
-                    {formatDateTime(duplicateModal.existingLead.createdAt)}
+                  <span
+                    data-testid="duplicate-modal-added-on"
+                    className="font-mono text-slate-900 dark:text-slate-100 text-right"
+                  >
+                    {formatLeadAddedOnLabel(duplicateModal.existingLead)}
                   </span>
                 </div>
+                {(duplicateModal.existingLead.lastCallNotes || duplicateModal.existingLead.notes) && (
+                  <div className="pt-1 border-t border-slate-200 dark:border-slate-800 space-y-1">
+                    <span className="text-slate-500 dark:text-slate-400 block">Previous Notes</span>
+                    <span className="font-medium text-slate-800 dark:text-slate-200 block break-words">
+                      {duplicateModal.existingLead.lastCallNotes || duplicateModal.existingLead.notes}
+                    </span>
+                  </div>
+                )}
               </div>
 
-              <div className="flex justify-end pt-1">
+              <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                {duplicateModal.matchedBy === 'phone' && normalizedPhone && (
+                  <button
+                    type="button"
+                    data-testid="modal-allow-repeat-seller-btn"
+                    onClick={handleAllowRepeatSeller}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-emerald-600/40 dark:border-emerald-400/40 bg-emerald-50 dark:bg-emerald-500/15 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 text-xs font-semibold transition-colors cursor-pointer"
+                  >
+                    <Unlock className="w-3.5 h-3.5" />
+                    <span>+ Allow as New Vehicle (Repeat Seller)</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setDuplicateModal(null)}

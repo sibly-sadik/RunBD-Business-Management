@@ -425,6 +425,48 @@ export function normalizeFacebookUrl(raw: string): string {
   return cleaned;
 }
 
+export const REPEAT_SELLER_TAG = '[New Vehicle • Repeat Seller]';
+
+/**
+ * Checks whether a note string already includes the Repeat Seller tag (case-insensitive).
+ */
+export function hasRepeatSellerTag(notes: string | null | undefined): boolean {
+  return String(notes ?? '').toLowerCase().includes(REPEAT_SELLER_TAG.toLowerCase());
+}
+
+/**
+ * Prepends `[New Vehicle • Repeat Seller]` cleanly to optional notes without duplicating the tag.
+ */
+export function appendRepeatSellerNote(existingNotes: string | null | undefined): string {
+  const trimmed = String(existingNotes ?? '').trim();
+  if (!trimmed) return REPEAT_SELLER_TAG;
+  if (hasRepeatSellerTag(trimmed)) return trimmed;
+  return `${REPEAT_SELLER_TAG} ${trimmed}`;
+}
+
+/**
+ * Removes the `[New Vehicle • Repeat Seller]` tag if the collector cancels override or changes phone.
+ */
+export function removeRepeatSellerNoteTag(notes: string | null | undefined): string {
+  const raw = String(notes ?? '');
+  if (!raw.trim()) return '';
+  const escaped = REPEAT_SELLER_TAG.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return raw.replace(new RegExp(escaped, 'gi'), '').replace(/\s{2,}/g, ' ').trim();
+}
+
+/**
+ * Verifies whether a repeat-seller override is active for the exact normalized current phone number.
+ * Any edit to the phone input automatically invalidates the override.
+ */
+export function isRepeatSellerOverrideActive(
+  approvedPhone: string | null | undefined,
+  currentRawPhone: string | null | undefined
+): boolean {
+  const cleanApproved = normalizePhoneNumber(approvedPhone ?? '');
+  const cleanCurrent = normalizePhoneNumber(currentRawPhone ?? '');
+  return Boolean(cleanApproved && cleanCurrent && cleanApproved === cleanCurrent);
+}
+
 /**
  * Checks whether a lead already exists by normalized Phone Number OR normalized Facebook Link.
  */
@@ -432,17 +474,20 @@ export function findDuplicateLead(
   existingLeads: Lead[],
   rawPhone: string,
   facebookLink: string,
-  options?: { excludeLeadId?: string }
+  options?: { excludeLeadId?: string; allowRepeatSellerPhone?: boolean }
 ): { lead: Lead; matchedBy: 'phone' | 'facebook' } | null {
   const corePhone = extractPhoneCoreKey(rawPhone);
   const normFb = normalizeFacebookUrl(facebookLink);
   const excludeId = options?.excludeLeadId?.trim();
+  const skipPhoneMatch = Boolean(options?.allowRepeatSellerPhone);
 
   for (const lead of existingLeads) {
     if (excludeId && lead.id === excludeId) continue;
-    const existingCore = extractPhoneCoreKey(lead.phone || lead.rawPhone);
-    if (corePhone && existingCore && corePhone === existingCore) {
-      return { lead, matchedBy: 'phone' };
+    if (!skipPhoneMatch) {
+      const existingCore = extractPhoneCoreKey(lead.phone || lead.rawPhone);
+      if (corePhone && existingCore && corePhone === existingCore) {
+        return { lead, matchedBy: 'phone' };
+      }
     }
     const existingFb = lead.normalizedFacebookLink || normalizeFacebookUrl(lead.facebookLink);
     if (normFb && existingFb && existingFb === normFb) {
@@ -1284,6 +1329,7 @@ export function reconcileConfirmedOrders(
   const result: ReconciledConfirmedOrder[] = [];
   const seenLeadIds = new Set<string>();
   const seenPhones = new Set<string>();
+  const seenManualPhones = new Set<string>();
 
   for (const pc of paidCustomersInRange) {
     const rawId = String(pc.id ?? '').trim();
@@ -1292,11 +1338,18 @@ export function reconcileConfirmedOrders(
       (rawId.startsWith('PC-') && !rawId.startsWith('PC-MAN-') ? rawId.slice(3) : '');
     const phoneCore = extractPhoneCoreKey(pc.phone ?? '');
 
-    if (derivedLeadId && seenLeadIds.has(derivedLeadId)) continue;
-    if (phoneCore && seenPhones.has(phoneCore)) continue;
-
-    if (derivedLeadId) seenLeadIds.add(derivedLeadId);
-    if (phoneCore) seenPhones.add(phoneCore);
+    if (derivedLeadId) {
+      if (seenLeadIds.has(derivedLeadId)) continue;
+      if (phoneCore && seenManualPhones.has(phoneCore)) continue;
+      seenLeadIds.add(derivedLeadId);
+      if (phoneCore) seenPhones.add(phoneCore);
+    } else {
+      if (phoneCore && seenPhones.has(phoneCore)) continue;
+      if (phoneCore) {
+        seenPhones.add(phoneCore);
+        seenManualPhones.add(phoneCore);
+      }
+    }
 
     result.push({
       key: rawId || (derivedLeadId ? `PC-${derivedLeadId}` : `PH-${phoneCore}`),
@@ -1312,11 +1365,15 @@ export function reconcileConfirmedOrders(
     const leadId = String(lead.id ?? '').trim();
     const phoneCore = extractPhoneCoreKey(lead.phone || lead.rawPhone || '');
 
-    if (leadId && seenLeadIds.has(leadId)) continue;
-    if (phoneCore && seenPhones.has(phoneCore)) continue;
-
-    if (leadId) seenLeadIds.add(leadId);
-    if (phoneCore) seenPhones.add(phoneCore);
+    if (leadId) {
+      if (seenLeadIds.has(leadId)) continue;
+      if (phoneCore && seenManualPhones.has(phoneCore)) continue;
+      seenLeadIds.add(leadId);
+      if (phoneCore) seenPhones.add(phoneCore);
+    } else {
+      if (phoneCore && seenPhones.has(phoneCore)) continue;
+      if (phoneCore) seenPhones.add(phoneCore);
+    }
 
     result.push({
       key: leadId || `PH-${phoneCore}`,
@@ -1341,6 +1398,7 @@ export function reconcileConfirmedOrdersFromCallsAndPaid(
   const result: ReconciledConfirmedOrder[] = [];
   const seenLeadIds = new Set<string>();
   const seenPhones = new Set<string>();
+  const seenManualPhones = new Set<string>();
 
   for (const pc of paidCustomersOnDate) {
     const rawId = String(pc.id ?? '').trim();
@@ -1349,11 +1407,18 @@ export function reconcileConfirmedOrdersFromCallsAndPaid(
       (rawId.startsWith('PC-') && !rawId.startsWith('PC-MAN-') ? rawId.slice(3) : '');
     const phoneCore = extractPhoneCoreKey(pc.phone ?? '');
 
-    if (derivedLeadId && seenLeadIds.has(derivedLeadId)) continue;
-    if (phoneCore && seenPhones.has(phoneCore)) continue;
-
-    if (derivedLeadId) seenLeadIds.add(derivedLeadId);
-    if (phoneCore) seenPhones.add(phoneCore);
+    if (derivedLeadId) {
+      if (seenLeadIds.has(derivedLeadId)) continue;
+      if (phoneCore && seenManualPhones.has(phoneCore)) continue;
+      seenLeadIds.add(derivedLeadId);
+      if (phoneCore) seenPhones.add(phoneCore);
+    } else {
+      if (phoneCore && seenPhones.has(phoneCore)) continue;
+      if (phoneCore) {
+        seenPhones.add(phoneCore);
+        seenManualPhones.add(phoneCore);
+      }
+    }
 
     result.push({
       key: rawId || (derivedLeadId ? `PC-${derivedLeadId}` : `PH-${phoneCore}`),
@@ -1369,11 +1434,15 @@ export function reconcileConfirmedOrdersFromCallsAndPaid(
     const leadId = String(call.leadId ?? '').trim();
     const phoneCore = extractPhoneCoreKey(call.phone ?? '');
 
-    if (leadId && seenLeadIds.has(leadId)) continue;
-    if (phoneCore && seenPhones.has(phoneCore)) continue;
-
-    if (leadId) seenLeadIds.add(leadId);
-    if (phoneCore) seenPhones.add(phoneCore);
+    if (leadId) {
+      if (seenLeadIds.has(leadId)) continue;
+      if (phoneCore && seenManualPhones.has(phoneCore)) continue;
+      seenLeadIds.add(leadId);
+      if (phoneCore) seenPhones.add(phoneCore);
+    } else {
+      if (phoneCore && seenPhones.has(phoneCore)) continue;
+      if (phoneCore) seenPhones.add(phoneCore);
+    }
 
     result.push({
       key: leadId || call.id || `PH-${phoneCore}`,
@@ -1629,6 +1698,182 @@ export function formatDateTime(iso: string): string {
   if (Number.isNaN(dt.getTime())) return iso;
   return `${formatShortDate(trimmed)}, ${formatTime(trimmed)}`;
 }
+
+export interface LeadDateCandidateRecord {
+  id?: string | null;
+  createdAt?: unknown;
+  created_at?: unknown;
+  addedOn?: unknown;
+  added_on?: unknown;
+  collectedDate?: unknown;
+  collected_date?: unknown;
+  date?: unknown;
+  timestamp?: unknown;
+  updatedAt?: unknown;
+  updated_at?: unknown;
+  collectorName?: string | null;
+  fromHistoricalSheet?: boolean | null;
+}
+
+const SENTINEL_EMPTY_DATES = new Set([
+  '',
+  'historical sheet',
+  'n/a',
+  'na',
+  'null',
+  'undefined',
+  'none',
+  '-',
+  '—',
+  '1970-01-01',
+  '1970-01-01t00:00:00.000z',
+  '1970-01-01t00:00:00z',
+]);
+
+/**
+ * Coerces a single candidate date/timestamp field (ISO, YYYY-MM-DD, localized string, Date,
+ * Unix epoch, or Google Sheets serial number) into a clean bare YYYY-MM-DD or ISO string.
+ * Rejects empty values and 1970-01-01 sentinel placeholders.
+ */
+export function coerceLeadDateCandidate(value: unknown): string | null {
+  if (value === null || value === undefined) return null;
+
+  if (value instanceof Date) {
+    if (Number.isNaN(value.getTime()) || value.getUTCFullYear() <= 1970) return null;
+    return value.toISOString();
+  }
+
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value) || value <= 0) return null;
+    if (value >= 20000 && value <= 100000) {
+      const ms = Math.round((value - 25569) * 86400 * 1000);
+      const dt = new Date(ms);
+      if (Number.isNaN(dt.getTime()) || dt.getUTCFullYear() <= 1970) return null;
+      return value % 1 === 0 ? dt.toISOString().slice(0, 10) : dt.toISOString();
+    }
+    const ms = value >= 1e9 && value < 1e12 ? value * 1000 : value >= 1e12 ? value : NaN;
+    if (!Number.isFinite(ms)) return null;
+    const dt = new Date(ms);
+    if (Number.isNaN(dt.getTime()) || dt.getUTCFullYear() <= 1970) return null;
+    return dt.toISOString();
+  }
+
+  if (typeof value !== 'string') return null;
+  const trimmed = value.replace(/^'+/, '').trim();
+  if (!trimmed || SENTINEL_EMPTY_DATES.has(trimmed.toLowerCase())) return null;
+
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    const parts = parseYmdParts(trimmed);
+    return parts && parts.year > 1970 ? trimmed : null;
+  }
+
+  if (/^\d+(\.\d+)?$/.test(trimmed)) {
+    return coerceLeadDateCandidate(Number(trimmed));
+  }
+
+  const parsedMs = Date.parse(trimmed);
+  if (!Number.isNaN(parsedMs)) {
+    const dt = new Date(parsedMs);
+    if (dt.getUTCFullYear() > 1970) {
+      return dt.toISOString();
+    }
+    return null;
+  }
+
+  const fallbackYmd = parseDateToYmd(trimmed);
+  if (fallbackYmd) {
+    const parts = parseYmdParts(fallbackYmd);
+    if (parts && parts.year > 1970) return fallbackYmd;
+  }
+
+  return null;
+}
+
+/**
+ * Resolves a lead's best collection date/timestamp from all available date fields
+ * (`createdAt`, `created_at`, `addedOn`, `added_on`, `collectedDate`, `collected_date`,
+ * `date`, `timestamp`, `updatedAt`, `updated_at`), ignoring empty strings and 1970 sentinels.
+ * Returns empty string if no valid date is available.
+ */
+export function resolveLeadCollectionDateRaw(
+  record: LeadDateCandidateRecord | string | null | undefined
+): string {
+  if (!record) return '';
+  if (typeof record === 'string') {
+    return coerceLeadDateCandidate(record) ?? '';
+  }
+
+  const candidates = [
+    record.createdAt,
+    record.created_at,
+    record.addedOn,
+    record.added_on,
+    record.collectedDate,
+    record.collected_date,
+    record.date,
+    record.timestamp,
+    record.updatedAt,
+    record.updated_at,
+  ];
+
+  for (const candidate of candidates) {
+    const coerced = coerceLeadDateCandidate(candidate);
+    if (coerced) return coerced;
+  }
+  return '';
+}
+
+/**
+ * Identifies whether a matched duplicate record originated from the Historical/Master Sheet.
+ */
+export function isLeadFromHistoricalSheet(
+  record: Pick<
+    LeadDateCandidateRecord,
+    'id' | 'collectorName' | 'fromHistoricalSheet' | 'createdAt'
+  > | null | undefined
+): boolean {
+  if (!record) return false;
+  if (record.fromHistoricalSheet) return true;
+  const upperId = String(record.id ?? '').trim().toUpperCase();
+  if (upperId.startsWith('SHEET-') || upperId.startsWith('RBD-IMP-')) return true;
+  if (String(record.collectorName ?? '').trim().toLowerCase() === 'historical sheet') {
+    return true;
+  }
+  return String(record.createdAt ?? '').trim() === '1970-01-01T00:00:00.000Z';
+}
+
+/**
+ * Formats the duplicate lead's `Added On` display string from all available date properties.
+ * Shows date + time when available, appends `• Historical Sheet` when sourced from Historical Sheet
+ * alongside a valid date, and only falls back to `Historical Sheet` when no date exists.
+ */
+export function formatLeadAddedOnLabel(
+  record: LeadDateCandidateRecord | string | null | undefined,
+  options?: { includeTime?: boolean }
+): string {
+  if (!record) return 'Historical Sheet';
+  if (typeof record === 'string') {
+    const resolvedStr = resolveLeadCollectionDateRaw(record);
+    if (!resolvedStr) return 'Historical Sheet';
+    return options?.includeTime === false
+      ? formatShortDate(resolvedStr)
+      : formatDateTime(resolvedStr);
+  }
+
+  const resolved = resolveLeadCollectionDateRaw(record);
+  const historical = isLeadFromHistoricalSheet(record);
+  if (!resolved) {
+    return 'Historical Sheet';
+  }
+
+  const includeTime = options?.includeTime ?? true;
+  const formatted = includeTime ? formatDateTime(resolved) : formatShortDate(resolved);
+  if (!formatted || formatted === 'Historical Sheet') {
+    return 'Historical Sheet';
+  }
+  return historical ? `${formatted} • Historical Sheet` : formatted;
+}
+
 
 /**
  * Generates an RFC-4180 CSV string for Admin database export.

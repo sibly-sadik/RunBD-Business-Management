@@ -40,8 +40,10 @@ import {
   findDuplicateLead,
   findDuplicatePost,
   findExistingTodayCallLog,
+  coerceLeadDateCandidate,
   formatDateRangeLabel,
   formatDateTime,
+  formatLeadAddedOnLabel,
   formatShortDate,
   formatTime,
   generateDailyReportCsv,
@@ -59,6 +61,7 @@ import {
   getScheduledFollowUps,
   isLeadActiveInAgentWorkspace,
   isLeadCarriedOver,
+  isLeadFromHistoricalSheet,
   isPreviousDayLead,
   isTimestampToday,
   isValidPostUrl,
@@ -68,11 +71,17 @@ import {
   normalizePostUrl,
   normalizeVehicleType,
   PAID_PACKAGE_PRESETS,
+  REPEAT_SELLER_TAG,
+  appendRepeatSellerNote,
+  hasRepeatSellerTag,
+  isRepeatSellerOverrideActive,
   parseCsvLeads,
   parseDateToYmd,
   reconcileConfirmedOrders,
   reconcileConfirmedOrdersFromCallsAndPaid,
+  removeRepeatSellerNoteTag,
   renewPaidCustomer,
+  resolveLeadCollectionDateRaw,
   resolvePhoneInputPaste,
   resolveSearchInputPaste,
   updateLeadDetails,
@@ -2325,6 +2334,177 @@ test('duplicate detection, CSV parsing, Paid Customer creation, and search filte
   assert.equal(filteredQueue.length, 1);
   assert.equal(filteredQueue[0]?.id, 'L-1');
 });
+
+test('Repeat Seller override helpers: note tagging, phone-bound unlock, and multi-vehicle reconciliation', () => {
+  // Note tagging & idempotency
+  assert.equal(appendRepeatSellerNote(''), REPEAT_SELLER_TAG);
+  assert.equal(
+    appendRepeatSellerNote('Yamaha R15 listing'),
+    `${REPEAT_SELLER_TAG} Yamaha R15 listing`
+  );
+  assert.equal(
+    appendRepeatSellerNote(`${REPEAT_SELLER_TAG} Yamaha R15 listing`),
+    `${REPEAT_SELLER_TAG} Yamaha R15 listing`
+  );
+  assert.equal(hasRepeatSellerTag(`${REPEAT_SELLER_TAG} Yamaha R15 listing`), true);
+  assert.equal(hasRepeatSellerTag('new vehicle'), false);
+  assert.equal(
+    removeRepeatSellerNoteTag(`${REPEAT_SELLER_TAG} Yamaha R15 listing`),
+    'Yamaha R15 listing'
+  );
+  assert.equal(removeRepeatSellerNoteTag(REPEAT_SELLER_TAG), '');
+
+  // Override activation only matches the exact normalized phone number (auto-invalidates on change)
+  assert.equal(isRepeatSellerOverrideActive('01309005207', '+880 1309-005207'), true);
+  assert.equal(isRepeatSellerOverrideActive('01309005207', '০১৩০৯০০৫২০৭'), true);
+  assert.equal(isRepeatSellerOverrideActive('01309005207', '01309005208'), false);
+  assert.equal(isRepeatSellerOverrideActive(null, '01309005207'), false);
+
+  // findDuplicateLead with allowRepeatSellerPhone skips phone collision while still catching duplicate FB links
+  const samePhoneOtherFb = findDuplicateLead(
+    existingLeads,
+    '01711223344',
+    'https://facebook.com/new.vehicle.post',
+    { allowRepeatSellerPhone: true }
+  );
+  assert.equal(samePhoneOtherFb, null);
+
+  const samePhoneSameFb = findDuplicateLead(
+    existingLeads,
+    '01711223344',
+    existingLeads[0].facebookLink,
+    { allowRepeatSellerPhone: true }
+  );
+  assert.equal(samePhoneSameFb?.matchedBy, 'facebook');
+
+  // Reconcile confirmed orders across two different vehicles listed by the same repeat seller phone
+  const repeatLeads: Lead[] = [
+    {
+      ...existingLeads[0],
+      id: 'RBD-CAR-1',
+      customerName: 'Car',
+      phone: '01309005207',
+      status: 'Order Confirmed',
+    },
+    {
+      ...existingLeads[0],
+      id: 'RBD-BIKE-2',
+      customerName: 'Bike',
+      phone: '01309005207',
+      notes: `${REPEAT_SELLER_TAG} Yamaha R15`,
+      status: 'Order Confirmed',
+    },
+  ];
+  const repeatPaid: PaidCustomer[] = [
+    createPaidCustomerFromLead(repeatLeads[0]),
+    createPaidCustomerFromLead(repeatLeads[1]),
+  ];
+  const reconciled = reconcileConfirmedOrders(repeatLeads, repeatPaid);
+  assert.equal(reconciled.length, 2);
+  assert.deepEqual(
+    reconciled.map((r) => r.leadId),
+    ['RBD-CAR-1', 'RBD-BIKE-2']
+  );
+});
+
+test('Duplicate Added On date resolution handles all date fields, Google Sheet serials, and Historical Sheet fallback', () => {
+  // Rejects empty strings and 1970 sentinel values
+  assert.equal(coerceLeadDateCandidate(''), null);
+  assert.equal(coerceLeadDateCandidate('Historical Sheet'), null);
+  assert.equal(coerceLeadDateCandidate('1970-01-01'), null);
+  assert.equal(coerceLeadDateCandidate('1970-01-01T00:00:00.000Z'), null);
+
+  // Supports bare dates, ISO strings, and Google Sheets serial numbers
+  assert.equal(coerceLeadDateCandidate('2026-11-28'), '2026-11-28');
+  assert.equal(coerceLeadDateCandidate(46354), '2026-11-28'); // Excel/Sheets serial for 2026-11-28
+  assert.equal(
+    coerceLeadDateCandidate('2026-11-20T04:35:32.000Z'),
+    '2026-11-20T04:35:32.000Z'
+  );
+
+  // resolveLeadCollectionDateRaw skips empty createdAt and 1970 sentinels to pick updatedAt/date/collectedDate
+  assert.equal(
+    resolveLeadCollectionDateRaw({
+      id: 'RBD-IMP-14364',
+      createdAt: '',
+      updatedAt: '2026-11-20T04:35:32.000Z',
+    }),
+    '2026-11-20T04:35:32.000Z'
+  );
+  assert.equal(
+    resolveLeadCollectionDateRaw({
+      id: 'SHEET-1',
+      createdAt: '1970-01-01T00:00:00.000Z',
+      collected_date: '2026-12-01',
+    }),
+    '2026-12-01'
+  );
+  assert.equal(
+    resolveLeadCollectionDateRaw({
+      id: 'SHEET-2',
+      added_on: '2026-11-18T10:15:00+06:00',
+    }),
+    '2026-11-18T04:15:00.000Z'
+  );
+
+  // isLeadFromHistoricalSheet distinguishes regular leads vs historical sheet matches
+  assert.equal(
+    isLeadFromHistoricalSheet({ id: 'RBD-999', collectorName: 'Farhan', createdAt: '2026-12-02T10:15:00Z' }),
+    false
+  );
+  assert.equal(
+    isLeadFromHistoricalSheet({ id: 'RBD-IMP-14364', collectorName: 'User', createdAt: '' }),
+    true
+  );
+  assert.equal(
+    isLeadFromHistoricalSheet({ id: 'SHEET-PH-1711223344', collectorName: 'Naim', createdAt: '' }),
+    true
+  );
+
+  // formatLeadAddedOnLabel formats normal leads cleanly without Historical Sheet suffix
+  assert.equal(
+    formatLeadAddedOnLabel({
+      id: 'RBD-2026-1',
+      collectorName: 'Farhan',
+      createdAt: '2026-12-02T10:15:00.000Z', // 04:15 PM Asia/Dhaka
+    }),
+    'Dec 2, 2026, 04:15 PM'
+  );
+
+  // Historical sheet row with valid timestamp appends " • Historical Sheet"
+  assert.equal(
+    formatLeadAddedOnLabel({
+      id: 'RBD-IMP-14364',
+      collectorName: 'User',
+      createdAt: '',
+      updatedAt: '2026-11-20T04:35:32.000Z', // 10:35 AM Asia/Dhaka
+      fromHistoricalSheet: true,
+    }),
+    'Nov 20, 2026, 10:35 AM • Historical Sheet'
+  );
+
+  // Historical sheet row with bare date appends " • Historical Sheet" without bogus midnight time
+  assert.equal(
+    formatLeadAddedOnLabel({
+      id: 'SHEET-ROW-5',
+      collectorName: 'Historical Sheet',
+      createdAt: '1970-01-01T00:00:00.000Z',
+      date: '2026-11-28',
+    }),
+    'Nov 28, 2026 • Historical Sheet'
+  );
+
+  // Truly dateless historical row falls back to "Historical Sheet"
+  assert.equal(
+    formatLeadAddedOnLabel({
+      id: 'SHEET-NO-DATE',
+      collectorName: 'Historical Sheet',
+      createdAt: '1970-01-01T00:00:00.000Z',
+    }),
+    'Historical Sheet'
+  );
+});
+
 
 
 

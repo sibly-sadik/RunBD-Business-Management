@@ -73,6 +73,8 @@ export interface Lead {
   updatedAt: string; // ISO string
   collectedDate?: string; // Optional YYYY-MM-DD stored collection date
   date?: string; // Optional YYYY-MM-DD legacy stored date
+  addedOn?: string; // Optional date/timestamp from legacy/sheet payloads
+  fromHistoricalSheet?: boolean; // Set when matched from Google Sheets Master_Data lookup
 }
 
 export interface CallLog {
